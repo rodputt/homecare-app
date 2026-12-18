@@ -4,13 +4,13 @@ from __future__ import annotations
 import os
 from datetime import timedelta
 
-from flask import Flask, jsonify, request
+from flask import Flask
 
 from google_login import GoogleLogin
 from heroku_app import HerokuApp
 from s3_uploads import S3Uploads
 
-from .auth import load_user, on_google_login
+from .auth import on_google_login
 from .http import ApiError
 
 heroku = HerokuApp()
@@ -47,7 +47,9 @@ def create_app(config: dict | None = None) -> Flask:
     from .accounts import bp as accounts_bp
     from .api import api
     from .asaas import webhook as asaas_webhook
+    from .web import bp as web_bp
     from .whatsapp import webhook
+    app.register_blueprint(web_bp)
     app.register_blueprint(api)
     app.register_blueprint(accounts_bp)
     app.register_blueprint(webhook)
@@ -56,17 +58,5 @@ def create_app(config: dict | None = None) -> Flask:
     @app.errorhandler(ApiError)
     def _api_error(exc: ApiError):
         return exc.response()
-
-    @app.get("/")
-    def index():
-        user = load_user()
-        return jsonify({
-            "app": "homecare",
-            "signed_in": bool(user),
-            "user": user,
-            "login": "/auth/google",
-            "api": "/api/v1",
-            "login_error": request.args.get("login"),
-        })
 
     return app

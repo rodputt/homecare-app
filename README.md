@@ -19,7 +19,7 @@ Back-end em Flask + PostgreSQL no Heroku, montado com os skills de
 | 1 | Esquema completo, login Google de admin, idosos, planos semanais, cuidadores, geração de plantões, escala com regras, agenda e buracos | Pronto |
 | 2 | WhatsApp (convite, login por código, convocação, lembretes, check-in, tarefas, notas, ocorrências, alertas), fotos no S3 | Pronto |
 | 3 | Aprovação de horas, cálculo do intermitente, fechamento, exportação para o contador, repasse por Pix (Asaas) ou manual, contestações, extrato | Pronto |
-| 4 | Front-end | A fazer |
+| 4 | Front-end: painel da equipe (`/painel`), app do cuidador no celular (`/app`), entrada por Google ou código, convite, contas de teste | Pronto |
 
 ## Como o motor de agenda funciona
 
@@ -102,6 +102,28 @@ e o webhook `GET/POST /webhooks/whatsapp`.
 Mudanças de estado exigem `Content-Type: application/json` e recusam `Origin` de outro host (proteção
 contra CSRF, já que a sessão é um cookie). Horários em ISO 8601 com fuso; horas do plano em `HH:MM`;
 dia da semana ISO (1 = segunda).
+
+## Front-end
+
+Sem etapa de build: páginas Flask (`homecare/templates`) com JavaScript puro (`homecare/static/js`) que usa a API.
+Identidade visual provisória em `homecare/static/brand/` (skill visual-identity; regras em
+`.claude/skills/homecare-identity/SKILL.md`).
+
+- `/entrar`: Google (equipe) ou código de 6 dígitos por WhatsApp/e-mail; com `DEMO_MODE=1`, contas de teste com um clique.
+- `/painel`: início (buracos, ocorrências, a aprovar), agenda semanal com detalhe do plantão (candidatos, convocar,
+  confirmar, liberar, registro), idosos com plano semanal, cuidadores com disponibilidade, Pix e convite,
+  pagamentos (aprovar, período, CSV, pagar), WhatsApp (simulador e mensagens) e equipe.
+- `/app`: o dia do cuidador (convocações, check-in com localização, tarefas, nota com foto, ocorrência, check-out),
+  agenda de 2 semanas e extrato com contestação.
+
+## Contas de teste
+
+```sh
+python migrate.py && python seed.py      # 6 contas @homecare.test, 3 idosos, escala e histórico pago
+DEMO_MODE=1 flask --app app run          # /entrar mostra as contas para entrar com um clique
+```
+
+`SEED_ADMIN_EMAIL=seu@email python seed.py` também cadastra seu e-mail como admin para entrar com o Google.
 
 ## Rodar localmente
 

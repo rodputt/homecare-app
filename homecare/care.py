@@ -92,14 +92,27 @@ def set_location(cur: Any, shift_id: int, lat: float, lng: float) -> None:
 
 
 def shift_tasks(cur: Any, shift: dict) -> list[dict]:
-    if not shift["slot_id"]:
+    """Tarefas do plano que gerou o plantão; plantão avulso usa o plano vigente do idoso naquele dia."""
+    if shift["slot_id"]:
+        cur.execute("SELECT care_plan_id FROM care_plan_slots WHERE id = %s", (shift["slot_id"],))
+        row = cur.fetchone()
+    else:
+        day = shift["starts_at"].astimezone(agency_tz(cur, shift["agency_id"])).date()
+        cur.execute("SELECT id AS care_plan_id FROM care_plans WHERE patient_id = %s AND valid_from <= %s "
+                    "AND (valid_to IS NULL OR valid_to >= %s) ORDER BY valid_from DESC LIMIT 1",
+                    (shift["patient_id"], day, day))
+        row = cur.fetchone()
+    if row is None:
         return []
     cur.execute(
         "SELECT t.id, t.title, t.suggested_minute, t.required, tc.done_at FROM care_tasks t "
-        "JOIN care_plan_slots s ON s.care_plan_id = t.care_plan_id "
         "LEFT JOIN task_completions tc ON tc.task_id = t.id AND tc.shift_id = %s "
-        "WHERE s.id = %s ORDER BY t.position, t.id", (shift["id"], shift["slot_id"]))
-    return cur.fetchall()
+        "WHERE t.care_plan_id = %s ORDER BY t.position, t.id", (shift["id"], row["care_plan_id"]))
+    rows = cur.fetchall()
+    for r in rows:
+        m = r.pop("suggested_minute")
+        r["suggested_time"] = None if m is None else f"{m // 60:02d}:{m % 60:02d}"
+    return rows
 
 
 def complete_task(cur: Any, shift: dict, task_id: int, actor: dict, note: str | None = None) -> None:

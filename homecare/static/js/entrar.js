@@ -1,0 +1,40 @@
+"use strict";
+(() => {
+  const { h, post, get, toast, act } = HC;
+  const req = document.getElementById("code-request");
+  const ver = document.getElementById("code-verify");
+  let destination = "";
+  req.addEventListener("submit", (e) => {
+    e.preventDefault();
+    destination = req.elements.destination.value.trim();
+    act(req.querySelector("button"), async () => {
+      const r = await post("/auth/code/request", { destination });
+      document.getElementById("code-sent").textContent = r.message;
+      req.hidden = true; ver.hidden = false; ver.elements.code.focus();
+    });
+  });
+  ver.addEventListener("submit", (e) => {
+    e.preventDefault();
+    act(ver.querySelector("button"), async () => {
+      await post("/auth/code/verify", { destination, code: ver.elements.code.value.trim() });
+      location.href = "/";
+    });
+  });
+  document.getElementById("code-back").addEventListener("click", () => { ver.hidden = true; req.hidden = false; });
+
+  const list = document.getElementById("demo-list");
+  if (list) {
+    const ROLE = { admin: "Admin", coordinator: "Coordenação", caregiver: "Cuidador(a)" };
+    get("/entrar/demo").then((rows) => {
+      if (!rows.length) list.append(h("p", { class: "hc-muted" }, "Nenhuma conta de teste. Rode python seed.py."));
+      for (const u of rows) {
+        const btn = h("button", { class: "hc-btn hc-ghost hc-block", type: "button" }, `${ROLE[u.role] || u.role}: ${u.name}`);
+        btn.addEventListener("click", () => act(btn, async () => {
+          const r = await post(`/entrar/demo/${u.id}`);
+          location.href = r.next;
+        }));
+        list.append(btn);
+      }
+    }).catch((e) => toast(e.message, "err"));
+  }
+})();
