@@ -4,7 +4,7 @@
 -- Convenções: horários em timestamptz; horas do dia em minutos desde 00:00 (0..1440);
 -- dia da semana ISO (1 = segunda ... 7 = domingo); dinheiro em centavos (inteiro).
 
-CREATE EXTENSION IF NOT EXISTS btree_gist;
+-- btree_gist: criada em 0000_extensions.sql.
 
 CREATE TABLE agencies (
     id          BIGSERIAL PRIMARY KEY,
