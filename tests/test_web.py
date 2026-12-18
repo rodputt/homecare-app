@@ -67,3 +67,31 @@ def test_seed_creates_demo_data(db):
     assert "Nada a fazer" in again.stdout
     assert db.query("SELECT count(*) AS n FROM users WHERE email LIKE '%%@homecare.test'")[0]["n"] == 6
     assert db.query("SELECT count(*) AS n FROM pay_items")[0]["n"] > 0
+
+
+def test_seed_demo_phones_and_analytics(app, db):
+    env = {**os.environ, "DATABASE_URL": os.environ["TEST_DATABASE_URL"], "S3_BACKEND": "memory", "SECRET_KEY": "x"}
+    env.pop("WA_TOKEN", None)
+    out = subprocess.run([sys.executable, "seed.py"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr[-2000:]
+    env["SEED_CAREGIVER_PHONE"] = "(11) 97777-1234"
+    again = subprocess.run([sys.executable, "seed.py"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+    assert "atualizados" in again.stdout and "97777" not in again.stdout  # não imprime o número inteiro
+    assert db.query("SELECT phone FROM users WHERE email = 'ana@homecare.test'")[0]["phone"] == "+5511977771234"
+
+    from tests.conftest import Api
+    admin = db.query("SELECT id FROM users WHERE email = 'admin@homecare.test'")[0]["id"]
+    coord = db.query("SELECT id FROM users WHERE email = 'coordenacao@homecare.test'")[0]["id"]
+    api = Api(app.test_client()).login(admin)
+    r = api.get("/analytics/overview")
+    assert r.status_code == 200, r.json
+    d = r.json
+    assert d["team"]["total"] == 4 and d["team"]["by_category"]["cuidador"] == 2
+    assert sum(d["team"]["now"].values()) == 4
+    assert d["patients"]["by_status"]["active"] == 3
+    assert d["coverage"]["total"] > 0 and 0 <= d["coverage"]["pct"] <= 100 and len(d["coverage"]["days"]) == 7
+    assert d["payments"]["approved_cents"] > 0 and d["payments"]["pending_n"] > 0
+    assert d["last_30_days"]["done"] > 0
+    api.login(coord)
+    r = api.get("/analytics/overview")
+    assert r.status_code == 200 and "payments" not in r.json

@@ -4,6 +4,13 @@
                                          # escala das próximas semanas, histórico pago e um plantão "agora"
     SEED_ADMIN_EMAIL=voce@gmail.com python seed.py   # também cadastra seu e-mail como admin (login Google)
 
+Demo no WhatsApp de verdade (número de teste da Meta): troque os telefones fictícios pelos celulares que
+você verificou no painel da Meta. Funciona também depois do seed (só atualiza os telefones):
+    SEED_CAREGIVER_PHONE=+55119... python seed.py    # vira o celular da Ana Souza (cuidadora)
+    SEED_ADMIN_PHONE=+55119...     python seed.py    # vira o celular do Admin (teste): alertas e BURACOS
+    SEED_FAMILY_PHONE=+55119...    python seed.py    # vira o celular da filha da Dona Maria (resumo do dia)
+Lembre de colocar os mesmos números (só dígitos) em WA_ALLOWED_PEERS.
+
 Com DEMO_MODE=1, a tela /entrar mostra as contas de teste para entrar com um clique.
 Nunca use DEMO_MODE=1 num app com dados reais. Rodar de novo não duplica: o script para se já houver contas de teste.
 Usa a própria API (mesmas validações do painel), com o WhatsApp em modo simulado.
@@ -75,6 +82,35 @@ AVAIL = {
 }
 
 
+PHONE_ENV = {  # variável -> conta de teste que recebe o celular real
+    "SEED_CAREGIVER_PHONE": ("users", "ana" + DOMAIN),
+    "SEED_ADMIN_PHONE": ("users", "admin" + DOMAIN),
+    "SEED_FAMILY_PHONE": ("patient_contacts", "Carla Oliveira (filha)"),
+}
+
+
+def apply_demo_phones(db) -> list[str]:
+    """Troca os telefones fictícios pelos reais das variáveis SEED_*_PHONE. Devolve o que mudou."""
+    from homecare.http import normalize_phone
+    changed = []
+    for var, (table, key) in PHONE_ENV.items():
+        raw = (os.getenv(var) or "").strip()
+        if not raw:
+            continue
+        phone = normalize_phone(raw)
+        if not phone:
+            raise SystemExit(f"{var}: telefone inválido (use +55 DDD número)")
+        if table == "users":
+            other = db.query("SELECT email FROM users WHERE phone = %s AND email <> %s", (phone, key))
+            if other:
+                raise SystemExit(f"{var}: esse telefone já é de outra conta")
+            db.query("UPDATE users SET phone = %s, phone_verified_at = now() WHERE email = %s", (phone, key))
+        else:
+            db.query("UPDATE patient_contacts SET phone = %s WHERE name = %s", (phone, key))
+        changed.append(f"{var} -> {phone[:6]}…")
+    return changed
+
+
 def main() -> int:
     os.environ.pop("WA_TOKEN", None)  # o seed nunca manda WhatsApp de verdade
     from heroku_app import get_db
@@ -85,7 +121,12 @@ def main() -> int:
     with app.app_context():
         db = get_db()
         if db.query("SELECT 1 FROM users WHERE email LIKE %s LIMIT 1", ("%" + DOMAIN,)):
-            print("Já existem contas de teste (@homecare.test). Nada a fazer.")
+            changed = apply_demo_phones(db)
+            db.close()
+            if changed:
+                print("Telefones da demonstração atualizados: " + ", ".join(changed))
+            else:
+                print("Já existem contas de teste (@homecare.test). Nada a fazer.")
             return 0
         agency = db.query("SELECT id FROM agencies ORDER BY id LIMIT 1")
         agency_id = agency[0]["id"] if agency else db.query(
@@ -180,12 +221,15 @@ def main() -> int:
         r = c.post(f"/api/v1/shifts/{sid}/assign", json={"caregiver_id": cg_ids["Ana Souza"], "confirmed": True,
                                                          "channel": "phone", "force": True, "reason": "demonstração"})
         now_ok = r.status_code == 200
+        changed = apply_demo_phones(db)
 
         db.close()
     print(f"Pronto: {len(cg_ids)} profissionais, {len(pids)} idosos, {filled} plantões escalados, "
           f"{history} plantões no histórico" + (", 1 plantão agora para a Ana" if now_ok else "") + ".")
     print("Contas de teste: admin@homecare.test, coordenacao@homecare.test, ana@, bruno@, carla@, diego@homecare.test.")
     print("Com DEMO_MODE=1, entre por /entrar sem senha. Sem DEMO_MODE, use o código por WhatsApp (simulado).")
+    if changed:
+        print("Telefones reais da demonstração: " + ", ".join(changed))
     return 0
 
 
