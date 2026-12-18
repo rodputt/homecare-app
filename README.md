@@ -18,7 +18,7 @@ Back-end em Flask + PostgreSQL no Heroku, montado com os skills de
 | --- | --- | --- |
 | 1 | Esquema completo, login Google de admin, idosos, planos semanais, cuidadores, geração de plantões, escala com regras, agenda e buracos | Pronto |
 | 2 | WhatsApp (convite, login por código, convocação, lembretes, check-in, tarefas, notas, ocorrências, alertas), fotos no S3 | Pronto |
-| 3 | Aprovação de horas, cálculo do intermitente, fechamento, repasse por Pix, contestações, resumo para a família | A fazer |
+| 3 | Aprovação de horas, cálculo do intermitente, fechamento, exportação para o contador, repasse por Pix (Asaas) ou manual, contestações, extrato | Pronto |
 | 4 | Front-end | A fazer |
 
 ## Como o motor de agenda funciona
@@ -55,6 +55,21 @@ cuidador, 30 min à coordenação), falta registrada quando o plantão termina s
 buraco a menos de 24h e 6h, e o resumo do dia para os familiares que pediram (a partir das 20h).
 Mensagens de familiares são repassadas à coordenação.
 
+## Pagamentos
+
+1. Plantão concluído gera um item a pagar. No intermitente: remuneração + férias (1/12) + 1/3 + 13º (1/12)
+   + DSR (1/6, ajustável em `agencies.settings.dsr_divisor`).
+2. A coordenação aprova as horas; o admin fecha o período e exporta o CSV para o contador.
+3. O admin informa o **líquido da folha** de cada pessoa e cria os pagamentos.
+4. Com `ASAAS_API_KEY`, "enviar" manda o Pix para a chave do cuidador (`POST /v3/transfers`); a confirmação
+   chega pelo webhook `/webhooks/asaas` (header `asaas-access-token` = `ASAAS_WEBHOOK_TOKEN`). Sem Asaas, o
+   admin paga no banco e registra a referência. Nos dois casos o cuidador recebe aviso no WhatsApp.
+5. O envio marca o pagamento como `processing` antes de chamar o Asaas, então dois cliques nunca pagam duas
+   vezes. Sem resposta do Asaas, o status fica `unknown` até o admin conferir no painel do Asaas.
+
+Configuração: `ASAAS_API_KEY`, `ASAAS_ENV` (`sandbox` ou `production`), `ASAAS_WEBHOOK_TOKEN`. No painel do
+Asaas, cadastre o webhook de transferências apontando para `https://SEU-APP/webhooks/asaas`.
+
 ## API (`/api/v1`)
 
 | Rota | Quem |
@@ -72,6 +87,11 @@ Mensagens de familiares são repassadas à coordenação.
 | `POST /shifts/{id}/check-in`, `/check-out` | cuidador (lat/lng opcionais); a equipe ajusta com `at` e `reason` |
 | `GET /shifts/{id}/record`, `POST /shifts/{id}/tasks/{task}/done`, `POST /shifts/{id}/notes` (JSON ou foto multipart), `GET /notes/{id}/photo` | cuidador do plantão e equipe |
 | `POST /shifts/{id}/incidents`, `GET /incidents?open=1`, `POST /incidents/{id}/resolve` | cuidador registra; equipe acompanha |
+| `GET /pay-items`, `POST /pay-items/approve` | equipe aprova; o cuidador vê os seus |
+| `POST /pay-items/{id}/adjust`, `GET/POST /pay-periods`, `GET /pay-periods/{id}`, `POST /pay-periods/{id}/close`, `GET /pay-periods/{id}/export` (CSV) | admin |
+| `POST /pay-periods/{id}/payouts`, `POST /payouts/{id}/send` (Pix Asaas), `/mark-paid`, `/cancel` | admin |
+| `POST /disputes`, `GET /disputes`, `POST /disputes/{id}/resolve` | cuidador contesta; admin resolve |
+| `GET /my/statement` | cuidador |
 | `POST /users/{id}/invite` | equipe (só o admin convida admin/coordenador) |
 | `GET /whatsapp/status`, `/whatsapp/outbox`, `/whatsapp/inbox`, `POST /whatsapp/simulate` | admin (o simulador só funciona sem WhatsApp configurado) |
 

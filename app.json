@@ -83,6 +83,18 @@
     "AWS_REGION": {
       "description": "Região do bucket.",
       "required": false
+    },
+    "ASAAS_API_KEY": {
+      "description": "Chave da API do Asaas (Pix de saída). Vazio = pagamento manual.",
+      "required": false
+    },
+    "ASAAS_ENV": {
+      "description": "sandbox ou production.",
+      "value": "sandbox"
+    },
+    "ASAAS_WEBHOOK_TOKEN": {
+      "description": "Token do webhook do Asaas (header asaas-access-token).",
+      "generator": "secret"
     }
   }
 }
