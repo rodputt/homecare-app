@@ -40,7 +40,7 @@ def db(database):
 def app(db):
     from heroku_app import Database
     from homecare import create_app, heroku
-    application = create_app({"TESTING": True, "SECRET_KEY": "test"})
+    application = create_app({"TESTING": True, "SECRET_KEY": "test", "S3_BACKEND": "memory", "MAIL_OUTBOX": []})
     heroku.db = Database(os.environ["DATABASE_URL"], use_pool=False)
     application.extensions["heroku_app"].db = heroku.db
     return application

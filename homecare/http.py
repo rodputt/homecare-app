@@ -13,6 +13,35 @@ PHONE_RE = re.compile(r"^\+[1-9][0-9]{7,14}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
+def normalize_phone(raw: str) -> str | None:
+    """'(11) 98888-7777' -> '+5511988887777'. Sem '+', assume Brasil. None se inválido."""
+    v = re.sub(r"[\s().-]", "", raw or "")
+    if not v.startswith("+"):
+        v = "+55" + v.lstrip("0")
+    return v if PHONE_RE.match(v) else None
+
+
+def csrf_guard() -> None:
+    """A sessão é um cookie (SameSite=Lax). Para mudanças de estado exigimos JSON, que um formulário de
+    outro site não consegue enviar sem preflight, e recusamos Origin de outro host."""
+    from urllib.parse import urlsplit
+
+    from flask import current_app
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        origin = request.headers.get("Origin")
+        if not request.is_json:
+            # Upload de foto (multipart) só com Origin do próprio app, que o navegador sempre envia.
+            if not (request.mimetype == "multipart/form-data" and origin and origin != "null"):
+                raise ApiError(415, "envie Content-Type: application/json")
+        if origin and origin != "null":
+            allowed = {urlsplit(request.host_url).netloc}
+            base = current_app.config.get("BASE_URL")
+            if base:
+                allowed.add(urlsplit(base).netloc)
+            if urlsplit(origin).netloc not in allowed:
+                raise ApiError(403, "origem não permitida")
+
+
 class ApiError(Exception):
     def __init__(self, status: int, message: str, **extra: Any):
         super().__init__(message)
@@ -79,10 +108,8 @@ class Fields:
     def phone(self, name: str, *, required: bool = False) -> str | None:
         v = self.text(name, required=required, max_len=20)
         if v is not None:
-            v = re.sub(r"[\s().-]", "", v)
-            if not v.startswith("+"):
-                v = "+55" + v.lstrip("0")
-            if not PHONE_RE.match(v):
+            v = normalize_phone(v)
+            if v is None:
                 self.errors[name] = "telefone inválido (use +55DDDNÚMERO)"
                 return None
             self.out[name] = v
