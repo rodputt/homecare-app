@@ -1,17 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Meus plantões · Home Care{% endblock %}
+{% block title %}Meus plantões · Eça{% endblock %}
 {% block body %}
-<header class="hc-header">
-  <span class="hc-brandname">Home Care</span>
-  <span class="hc-who">{{ user.name }} ·
-    <form method="post" action="/logout" class="hc-inline"><button class="hc-linkbtn" type="submit">Sair</button></form>
-  </span>
+<header class="hc-apphead">
+  <img src="{{ url_for('static', filename='brand/eca-simbolo.svg') }}" alt="Eça" class="hc-apphead-logo">
+  <span class="hc-apphead-meta" id="today-date"></span>
 </header>
-<main class="hc-app" id="view" data-uid="{{ user.id }}"></main>
+<main class="hc-app" id="view" data-uid="{{ user.id }}" data-name="{{ user.name }}" data-phone="{{ user.phone or '' }}" data-email="{{ user.email or '' }}"></main>
 <nav class="hc-tabbar" aria-label="Seções">
   <a href="#/hoje">Hoje</a>
   <a href="#/agenda">Agenda</a>
-  <a href="#/extrato">Extrato</a>
+  <a href="#/extrato">Ganhos</a>
+  <a href="#/perfil">Perfil</a>
 </nav>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/app.js') }}"></script>{% endblock %}

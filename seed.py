@@ -4,6 +4,13 @@
                                          # escala das próximas semanas, histórico pago e um plantão "agora"
     SEED_ADMIN_EMAIL=voce@gmail.com python seed.py   # também cadastra seu e-mail como admin (login Google)
 
+Demo no WhatsApp de verdade (número de teste da Meta): troque os telefones fictícios pelos celulares que
+você verificou no painel da Meta. Funciona também depois do seed (só atualiza os telefones):
+    SEED_CAREGIVER_PHONE=+55119... python seed.py    # vira o celular da Ana Souza (cuidadora)
+    SEED_ADMIN_PHONE=+55119...     python seed.py    # vira o celular do Admin (teste): alertas e BURACOS
+    SEED_FAMILY_PHONE=+55119...    python seed.py    # vira o celular da família (Rita, sobrinha da Dona Lúcia)
+Lembre de colocar os mesmos números (só dígitos) em WA_ALLOWED_PEERS.
+
 Com DEMO_MODE=1, a tela /entrar mostra as contas de teste para entrar com um clique.
 Nunca use DEMO_MODE=1 num app com dados reais. Rodar de novo não duplica: o script para se já houver contas de teste.
 Usa a própria API (mesmas validações do painel), com o WhatsApp em modo simulado.
@@ -75,6 +82,35 @@ AVAIL = {
 }
 
 
+PHONE_ENV = {  # variável -> conta de teste que recebe o celular real
+    "SEED_CAREGIVER_PHONE": ("users", "ana" + DOMAIN),
+    "SEED_ADMIN_PHONE": ("users", "admin" + DOMAIN),
+    "SEED_FAMILY_PHONE": ("users", "familia" + DOMAIN),  # a conta da família e o contato da Dona Maria
+}
+
+
+def apply_demo_phones(db) -> list[str]:
+    """Troca os telefones fictícios pelos reais das variáveis SEED_*_PHONE. Devolve o que mudou."""
+    from homecare.http import normalize_phone
+    changed = []
+    for var, (table, key) in PHONE_ENV.items():
+        raw = (os.getenv(var) or "").strip()
+        if not raw:
+            continue
+        phone = normalize_phone(raw)
+        if not phone:
+            raise SystemExit(f"{var}: telefone inválido (use +55 DDD número)")
+        if table == "users":
+            other = db.query("SELECT email FROM users WHERE phone = %s AND email <> %s", (phone, key))
+            if other:
+                raise SystemExit(f"{var}: esse telefone já é de outra conta")
+            db.query("UPDATE users SET phone = %s, phone_verified_at = now() WHERE email = %s", (phone, key))
+            db.query("UPDATE patient_contacts pc SET phone = %s FROM users u WHERE u.id = pc.user_id AND u.email = %s",
+                     (phone, key))
+        changed.append(f"{var} -> {phone[:6]}…")
+    return changed
+
+
 def main() -> int:
     os.environ.pop("WA_TOKEN", None)  # o seed nunca manda WhatsApp de verdade
     from heroku_app import get_db
@@ -85,7 +121,12 @@ def main() -> int:
     with app.app_context():
         db = get_db()
         if db.query("SELECT 1 FROM users WHERE email LIKE %s LIMIT 1", ("%" + DOMAIN,)):
-            print("Já existem contas de teste (@homecare.test). Nada a fazer.")
+            changed = apply_demo_phones(db)
+            db.close()
+            if changed:
+                print("Telefones da demonstração atualizados: " + ", ".join(changed))
+            else:
+                print("Já existem contas de teste (@homecare.test). Nada a fazer.")
             return 0
         agency = db.query("SELECT id FROM agencies ORDER BY id LIMIT 1")
         agency_id = agency[0]["id"] if agency else db.query(
@@ -129,6 +170,13 @@ def main() -> int:
             call("POST", f"/patients/{pid}/care-plan", {"valid_from": today.isoformat(),
                                                          "slots": p["slots"], "tasks": p["tasks"]})
         db.query("UPDATE patient_contacts SET consent_at = now() WHERE receives_daily_summary")
+        # Conta da família (Eça Família): a sobrinha da Dona Lúcia vê o dia dela em /familia. É a Dona Lúcia que
+        # recebe o plantão "agora" da Ana, então o check-in da Ana acende a luz na tela da família.
+        fam = PATIENTS[2]["contact"]
+        fam_id = db.query("INSERT INTO users (agency_id, role, name, email, phone, status) VALUES (%s, 'family', %s, %s, %s, "
+                          "'active') RETURNING id", (agency_id, "Rita Fernandes", "familia" + DOMAIN, fam["phone"]))[0]["id"]
+        db.query("UPDATE patient_contacts SET user_id = %s WHERE patient_id = %s AND name = %s", (fam_id, pids[2], fam["name"]))
+        db.query("INSERT INTO consents (user_id, purpose, terms_version) VALUES (%s, 'contrato_e_privacidade', 'demo')", (fam_id,))
 
         # Escala das próximas 3 semanas: candidato mais bem colocado; alguns ficam como convocação ou buraco.
         gaps = c.get("/api/v1/schedule/gaps?days=21").get_json()
@@ -180,12 +228,16 @@ def main() -> int:
         r = c.post(f"/api/v1/shifts/{sid}/assign", json={"caregiver_id": cg_ids["Ana Souza"], "confirmed": True,
                                                          "channel": "phone", "force": True, "reason": "demonstração"})
         now_ok = r.status_code == 200
+        changed = apply_demo_phones(db)
 
         db.close()
     print(f"Pronto: {len(cg_ids)} profissionais, {len(pids)} idosos, {filled} plantões escalados, "
           f"{history} plantões no histórico" + (", 1 plantão agora para a Ana" if now_ok else "") + ".")
-    print("Contas de teste: admin@homecare.test, coordenacao@homecare.test, ana@, bruno@, carla@, diego@homecare.test.")
+    print("Contas de teste: admin@homecare.test, coordenacao@homecare.test, ana@, bruno@, carla@, diego@homecare.test "
+          "e familia@homecare.test (sobrinha da Dona Lúcia).")
     print("Com DEMO_MODE=1, entre por /entrar sem senha. Sem DEMO_MODE, use o código por WhatsApp (simulado).")
+    if changed:
+        print("Telefones reais da demonstração: " + ", ".join(changed))
     return 0
 
 

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Família · Eça{% endblock %}
+{% block body %}
+<header class="hc-apphead">
+  <img src="{{ url_for('static', filename='brand/eca-logo.svg') }}" alt="Eça" class="hc-apphead-logo">
+  <span class="hc-apphead-meta">Família ·
+    <form method="post" action="/logout" class="hc-inline"><button class="hc-linkbtn" type="submit">Sair</button></form>
+  </span>
+</header>
+<main class="hc-app" id="view" data-uid="{{ user.id }}"></main>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/familia.js') }}"></script>{% endblock %}

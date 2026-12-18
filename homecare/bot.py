@@ -110,8 +110,8 @@ def handle(cur: Any, row: dict, tr: Any) -> None:
     if user is None or user["status"] == "disabled":
         if not _family(ctx, msg):
             today = datetime.now(timezone.utc).date().isoformat()
-            ctx.reply("Olá! Este número não está cadastrado na nossa equipe. Se você trabalha conosco, peça à "
-                      "coordenação para conferir seu celular no cadastro.", dedupe_key=f"unknown:{phone}:{today}")
+            ctx.reply("Olá! Aqui é a Dona Claudia, assistente da Eça. Este número não está cadastrado na nossa equipe. "
+                      "Se você trabalha conosco, peça à coordenação para conferir seu celular no cadastro.", dedupe_key=f"unknown:{phone}:{today}")
         return
     button = msg.get("button") or ""
     try:
@@ -215,7 +215,7 @@ def _caregiver(ctx: Ctx, msg: dict, button: str, tr: Any) -> None:
                          else "Descreva a ocorrência. Se for grave, comece com URGENTE.")
     if command == "extrato":
         return _extrato(ctx)
-    return ctx.reply(f"Oi, {ctx.user['name'].split()[0]}! O que você precisa?", rows=MENU)
+    return ctx.reply(f"Oi, {ctx.user['name'].split()[0]}! Aqui é a Dona Claudia, da Eça. O que você precisa?", rows=MENU)
 
 
 def _button(ctx: Ctx, button: str) -> None:
@@ -233,7 +233,7 @@ def _button(ctx: Ctx, button: str) -> None:
         patient = _patient_name(ctx, shift)
         if action == "confirm":
             audit(ctx.cur, ctx.user["agency_id"], ctx.user["id"], "shift:reminder_confirmed", "shifts", sid)
-            return ctx.reply(f"Obrigado! Plantão com {patient} {when(shift['starts_at'], ctx.tz)} confirmado.")
+            return ctx.reply(f"Confirmado! Plantão com {patient} {when(shift['starts_at'], ctx.tz)} confirmado.")
         if action == "late":
             notify_staff(ctx.cur, ctx.user["agency_id"], f"{ctx.user['name']} avisou que vai atrasar para o plantão "
                          f"com {patient} ({when(shift['starts_at'], ctx.tz)}).", f"late:{sid}")
@@ -275,7 +275,7 @@ def _offer(ctx: Ctx, offer_id: int, accepted: bool) -> None:
     if accepted:
         return ctx.reply(f"Plantão confirmado: {patient}, {when(shift['starts_at'], ctx.tz)} até "
                          f"{hhmm(shift['ends_at'], ctx.tz)}. Você recebe um lembrete na véspera.")
-    return ctx.reply("Recusa registrada. Obrigado por avisar.")
+    return ctx.reply("Recusa registrada. Obrigada por avisar.")
 
 
 def _agenda(ctx: Ctx) -> None:
@@ -306,7 +306,7 @@ def _check_in(ctx: Ctx, shift_id: int | None) -> None:
         return ctx.reply("Seu check-in já está registrado.")
     done = care.check_in(ctx.cur, shift, ctx.user, method="whatsapp")
     n = len(care.shift_tasks(ctx.cur, done))
-    ctx.reply(f"Check-in registrado às {hhmm(datetime.now(timezone.utc), ctx.tz)} com {_patient_name(ctx, done)}. "
+    ctx.reply(f"Check-in às {hhmm(datetime.now(timezone.utc), ctx.tz)} com {_patient_name(ctx, done)}. Bom plantão! "
               f"Envie sua localização (clipe > Localização) para completar o registro."
               + (f" Há {n} tarefas no plano: mande TAREFAS." if n else ""))
 
@@ -318,7 +318,7 @@ def _check_out(ctx: Ctx) -> None:
     tasks = care.shift_tasks(ctx.cur, shift)
     pending = [t["title"] for t in tasks if t["required"] and not t["done_at"]]
     done = care.check_out(ctx.cur, shift, ctx.user, method="whatsapp")
-    msg = f"Check-out registrado às {hhmm(datetime.now(timezone.utc), ctx.tz)}. Bom descanso!"
+    msg = f"Check-out às {hhmm(datetime.now(timezone.utc), ctx.tz)}. Obrigada por hoje, {ctx.user['name'].split()[0]}. Bom descanso!"
     if pending:
         msg += " Ficaram sem marcar: " + ", ".join(pending[:5]) + ". Se fez, avise a coordenação."
         notify_staff(ctx.cur, ctx.user["agency_id"], f"Plantão de {ctx.user['name']} com {_patient_name(ctx, done)} "
@@ -335,7 +335,7 @@ def _tasks(ctx: Ctx, done_now: bool = False) -> None:
     if not tasks:
         return ctx.reply("Este plantão não tem tarefas cadastradas.")
     if not todo:
-        return ctx.reply("Todas as tarefas do plantão estão feitas. Obrigado!")
+        return ctx.reply("Todas as tarefas do plantão estão feitas. Obrigada!")
     head = "Feito! " if done_now else ""
     rows = [(f"task:{shift['id']}:{t['id']}", t["title"][:24]) for t in todo[:10]]
     ctx.reply(f"{head}Faltam {len(todo)} tarefas. Toque numa tarefa para marcar como feita.", rows=rows)

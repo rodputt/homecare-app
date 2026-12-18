@@ -38,27 +38,149 @@
   }
   window.addEventListener("hashchange", render);
 
-  // ------------------------------------------------------------------ início
+  // ------------------------------------------------------------------ início: o que fazer agora + números
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const CAT_PLURAL = { cuidador: "cuidadores", tecnico_enfermagem: "técnicos de enfermagem", enfermeiro: "enfermeiros" };
+  const TEAM_STATE = {
+    on_shift: { label: "Em plantão agora", cls: "seg-info" },
+    available: { label: "Disponíveis agora", cls: "seg-ok" },
+    off_hours: { label: "Fora do horário", cls: "seg-muted" },
+    time_off: { label: "De folga ou férias", cls: "seg-warn" },
+  };
+
+  // Barra empilhada: cada segmento cresce na proporção do número (flex-grow via CSSOM; a CSP proíbe style=).
+  function bar(segments, label) {
+    const total = segments.reduce((a, s) => a + s.n, 0);
+    const el = h("div", { class: "hc-bar", role: "img", "aria-label": label });
+    if (!total) el.append(h("span", { class: "hc-bar-seg seg-muted", title: "sem plantões" }));
+    for (const s of segments) {
+      if (!s.n) continue;
+      const seg = h("span", { class: `hc-bar-seg ${s.cls}`, title: `${s.label}: ${s.n}` });
+      seg.style.flexGrow = String(s.n);
+      el.append(seg);
+    }
+    return el;
+  }
+  function meter(pct, cls) {
+    const wrap = h("div", { class: "hc-meter" });
+    const fill = h("span", { class: `hc-meter-fill ${cls}` });
+    fill.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+    wrap.append(fill);
+    return wrap;
+  }
+  const legend = (items) => h("div", { class: "hc-legend" }, items.map(([cls, label]) =>
+    h("span", {}, h("span", { class: `hc-swatch ${cls}`, "aria-hidden": "true" }), label)));
+  const stat = (n, label, sub, cls = "") => h("div", { class: `hc-card hc-stat ${cls}` },
+    h("div", { class: "hc-kpi-label" }, label), h("div", { class: "hc-kpi" }, n), sub ? h("div", { class: "hc-small hc-muted" }, sub) : null);
+  const panel = (title, ...body) => h("section", { class: "hc-card hc-panel" }, h("h2", {}, title), ...body);
+
+  function todo(a) {
+    // Cada pendência: gravidade (alert/warn/info), texto, botão que leva aonde se resolve.
+    const t = [];
+    const go = (hash) => () => { location.hash = hash; };
+    if (a.gaps_24h) t.push(["alert", `${plural(a.gaps_24h, "plantão", "plantões")} nas próximas 24h sem ninguém confirmado`, "Escalar agora", go("#/agenda")]);
+    if (a.today.late) t.push(["alert", `${plural(a.today.late, "profissional não fez", "profissionais não fizeram")} check-in no horário hoje`, "Ver agenda", go("#/agenda")]);
+    if (a.incidents.high) t.push(["alert", `${plural(a.incidents.high, "ocorrência grave aberta", "ocorrências graves abertas")}`, "Ver ocorrências", () => document.getElementById("ocorrencias")?.scrollIntoView()]);
+    const p = a.payments;
+    if (p) {
+      if (p.failed_n) t.push(["alert", `${plural(p.failed_n, "Pix falhou", "Pix falharam")}: confira a chave e reenvie`, "Abrir pagamentos", go("#/pagamentos")]);
+      if (p.disputes_open) t.push(["warn", `${plural(p.disputes_open, "contestação de pagamento", "contestações de pagamento")} esperando resposta`, "Responder", go("#/pagamentos")]);
+      if (p.pending_n) t.push(["warn", `${plural(p.pending_n, "plantão realizado", "plantões realizados")} para aprovar (${money(p.pending_cents)})`, "Aprovar", go("#/pagamentos")]);
+      if (p.approved_n) t.push(["info", `${money(p.approved_cents)} aprovados ainda fora de um período: feche o período para pagar`, "Fechar período", go("#/pagamentos")]);
+      if (p.to_send_n) t.push(["warn", `${plural(p.to_send_n, "Pix pronto", "Pix prontos")} para enviar (${money(p.to_send_cents)})`, "Enviar Pix", go("#/pagamentos")]);
+      if (p.without_pix) t.push(["info", `${plural(p.without_pix, "profissional sem", "profissionais sem")} chave Pix cadastrada`, "Ver equipe", go("#/cuidadores")]);
+    }
+    if (a.coverage.open + a.coverage.offered - a.gaps_24h > 0) t.push(["info", `${plural(a.coverage.open + a.coverage.offered, "plantão", "plantões")} da semana ainda sem confirmação`, "Abrir agenda", go("#/agenda")]);
+    if (a.patients.without_plan.length) t.push(["info", `${plural(a.patients.without_plan.length, "idoso ativo sem", "idosos ativos sem")} plano de cuidado (${a.patients.without_plan.map((x) => x.name).join(", ")})`, "Criar plano", go(`#/idoso/${a.patients.without_plan[0].id}`)]);
+    if (a.team.without_availability) t.push(["info", `${plural(a.team.without_availability, "profissional sem", "profissionais sem")} disponibilidade cadastrada (não aparece como candidato)`, "Ver equipe", go("#/cuidadores")]);
+    if (a.team.invited) t.push(["info", `${plural(a.team.invited, "convite ainda não aceito", "convites ainda não aceitos")}`, "Ver equipe", go("#/cuidadores")]);
+    if (a.whatsapp.failed) t.push(["warn", `${plural(a.whatsapp.failed, "mensagem de WhatsApp falhou", "mensagens de WhatsApp falharam")} nas últimas 24h`, "Ver WhatsApp", go("#/whatsapp")]);
+    return t;
+  }
+
   async function home() {
-    const [gaps, incidents, pending] = await Promise.all([
-      get("/api/v1/schedule/gaps?days=7"), get("/api/v1/incidents?open=1"), get("/api/v1/pay-items?status=pending"),
+    const [a, gaps, incidents] = await Promise.all([
+      get("/api/v1/analytics/overview"), get("/api/v1/schedule/gaps?days=7"), get("/api/v1/incidents?open=1"),
     ]);
-    const urgent = gaps.filter((g) => g.urgency === "critical" || g.urgency === "high");
-    const kpi = (n, label, cls = "") => h("div", { class: `hc-card ${cls}` }, h("div", { class: "hc-kpi" }, n), h("div", { class: "hc-kpi-label" }, label));
+    const tasks = todo(a);
+    const T = a.team, C = a.coverage, P = a.patients, D = a.today, L = a.last_30_days;
+    const hello = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }).format(new Date());
+
+    const todoPanel = h("section", { class: "hc-card hc-panel hc-todo" },
+      h("h2", {}, tasks.length ? `O que fazer agora (${tasks.length})` : "O que fazer agora"),
+      tasks.length ? h("ol", { class: "hc-todolist" }, tasks.map(([sev, text, label, fn]) =>
+        h("li", { class: `hc-todo-${sev}` }, h("span", { class: "hc-todo-dot", "aria-hidden": "true" }),
+          h("span", { class: "hc-todo-text" }, text), btn(label, fn, sev === "alert" ? "hc-sm" : "hc-sm hc-ghost"))))
+        : h("p", { class: "hc-muted" }, "Tudo em dia. Nenhuma pendência na escala, nas ocorrências ou nos pagamentos."));
+
+    const stats = h("div", { class: "hc-grid hc-stats" },
+      stat(T.total, "Profissionais ativos", Object.entries(T.by_category).filter(([, n]) => n).map(([c, n]) => `${n} ${n === 1 ? CATEGORY[c].toLowerCase() : CAT_PLURAL[c]}`).join(" · ") || "ninguém cadastrado"),
+      stat(P.by_status.active, "Idosos atendidos", [P.by_status.paused ? `${P.by_status.paused} pausados` : "", P.by_status.discharged ? `${P.by_status.discharged} com alta` : ""].filter(Boolean).join(" · ") || "nenhum pausado"),
+      stat(`${C.pct}%`, "Escala coberta (7 dias)", `${C.covered} de ${C.total} plantões confirmados · ${C.hours} h`, C.pct < 80 ? "hc-alert" : C.pct < 95 ? "hc-warnbox" : "hc-highlight"),
+      stat(T.now.available, "Disponíveis agora", `${T.now.on_shift} em plantão · ${T.now.time_off} de folga`),
+      stat(D.total, "Plantões hoje", `${D.in_progress} em andamento · ${D.done} encerrados · ${D.upcoming} por vir${D.late ? ` · ${D.late} atrasados` : ""}`, D.late ? "hc-alert" : ""));
+
+    const coverageRows = C.days.map((d) => h("div", { class: "hc-barrow" },
+      h("span", { class: "hc-barlabel" }, day(d.date + "T12:00:00")),
+      bar([{ n: d.covered, cls: "seg-ok", label: "Confirmados" }, { n: d.offered, cls: "seg-warn", label: "Aguardando resposta" },
+           { n: d.open, cls: "seg-alert", label: "Sem ninguém" }], `${day(d.date + "T12:00:00")}: ${d.covered} confirmados, ${d.offered} aguardando, ${d.open} sem ninguém`),
+      h("span", { class: "hc-barvalue" }, d.total ? `${d.covered}/${d.total}` : "—")));
+    const coveragePanel = panel("Cobertura da escala, próximos 7 dias",
+      legend([["seg-ok", "Confirmado"], ["seg-warn", "Aguardando resposta"], ["seg-alert", "Sem ninguém"]]),
+      h("div", { class: "hc-bars" }, coverageRows));
+
+    const teamPanel = panel("Equipe agora",
+      bar(Object.entries(TEAM_STATE).map(([k, v]) => ({ n: T.now[k], cls: v.cls, label: v.label })), "Situação da equipe agora"),
+      h("ul", { class: "hc-statelist" }, Object.entries(TEAM_STATE).map(([k, v]) =>
+        h("li", {}, h("span", { class: `hc-swatch ${v.cls}`, "aria-hidden": "true" }), h("span", {}, v.label), h("strong", {}, T.now[k])))),
+      T.people.filter((p) => p.state === "available").length
+        ? h("p", { class: "hc-small" }, h("strong", {}, "Livres agora: "), T.people.filter((p) => p.state === "available").map((p) => `${p.name} (${CATEGORY[p.category]})`).join(", "))
+        : null);
+
+    const loadPanel = panel("Carga da semana por profissional",
+      h("p", { class: "hc-small hc-muted" }, "Horas escaladas nesta semana contra o limite do contrato (40 h no padrão)."),
+      T.people.length ? h("div", { class: "hc-bars" }, [...T.people].sort((x, y) => y.week_pct - x.week_pct).map((p) =>
+        h("a", { class: "hc-barrow hc-barlink", href: `#/cuidador/${p.id}` },
+          h("span", { class: "hc-barlabel" }, p.name),
+          meter(p.week_pct, p.week_pct >= 100 ? "seg-alert" : p.week_pct >= 85 ? "seg-warn" : "seg-ok"),
+          h("span", { class: "hc-barvalue" }, `${Math.round(p.week_minutes / 60)} h / ${Math.round(p.max_weekly_minutes / 60)} h`)))) : empty("Ninguém cadastrado."));
+
+    const patientsPanel = panel("Cobertura por idoso (7 dias)",
+      C.patients.length ? h("div", { class: "hc-bars" }, C.patients.map((p) => {
+        const pct = Math.round(100 * p.covered / p.total);
+        return h("a", { class: "hc-barrow hc-barlink", href: `#/idoso/${p.id}` },
+          h("span", { class: "hc-barlabel" }, p.name), meter(pct, pct < 80 ? "seg-alert" : pct < 100 ? "seg-warn" : "seg-ok"),
+          h("span", { class: "hc-barvalue" }, `${p.covered}/${p.total}`));
+      })) : empty("Nenhum plantão nos próximos 7 dias."));
+
+    const p = a.payments;
+    const payPanel = p ? panel("Pagamentos",
+      h("ol", { class: "hc-steps" },
+        h("li", { class: p.pending_n ? "hc-step-now" : "" }, h("strong", {}, "1. Aprovar"), h("span", {}, plural(p.pending_n, "plantão", "plantões")), h("span", { class: "hc-small" }, money(p.pending_cents))),
+        h("li", { class: p.approved_n ? "hc-step-now" : "" }, h("strong", {}, "2. Fechar"), h("span", {}, plural(p.approved_n, "aprovado", "aprovados")), h("span", { class: "hc-small" }, money(p.approved_cents))),
+        h("li", { class: p.to_send_n ? "hc-step-now" : "" }, h("strong", {}, "3. Pagar"), h("span", {}, plural(p.to_send_n, "repasse", "repasses")), h("span", { class: "hc-small" }, money(p.to_send_cents)))),
+      h("p", { class: "hc-small hc-muted" }, `Pago nos últimos 30 dias: ${money(p.paid_30d_cents)}` + (p.processing_n ? ` · ${p.processing_n} Pix em processamento` : "")),
+      btn("Abrir pagamentos", () => { location.hash = "#/pagamentos"; }, "hc-sm")) : null;
+
+    const monthPanel = panel("Últimos 30 dias",
+      h("ul", { class: "hc-statelist" },
+        h("li", {}, h("span", {}, "Plantões realizados"), h("strong", {}, L.done)),
+        h("li", {}, h("span", {}, "Horas de cuidado"), h("strong", {}, L.hours)),
+        h("li", {}, h("span", {}, "Faltas (sem check-in)"), h("strong", {}, L.no_show)),
+        h("li", {}, h("span", {}, "Ocorrências registradas"), h("strong", {}, L.incidents)),
+        h("li", {}, h("span", {}, "Ocorrências abertas"), h("strong", {}, a.incidents.open))));
+
     clear(view,
-      h("h1", {}, "Início"),
-      h("div", { class: "hc-grid" },
-        kpi(urgent.length, "buracos nas próximas 24h", urgent.length ? "hc-alert" : ""),
-        kpi(gaps.length, "plantões sem confirmação em 7 dias"),
-        kpi(incidents.length, "ocorrências abertas", incidents.length ? "hc-alert" : ""),
-        kpi(pending.length, "plantões realizados a aprovar")),
+      h("div", { class: "hc-row hc-between" }, h("h1", {}, "Início"), h("span", { class: "hc-muted" }, hello)),
+      todoPanel, stats,
+      h("div", { class: "hc-dash" }, coveragePanel, teamPanel, loadPanel, patientsPanel, payPanel, monthPanel),
       h("h2", {}, "Buracos na escala (7 dias)"),
       gaps.length ? table(["Quando", "Idoso", "Categoria", "Situação", "Urgência", ""], gaps.map((g) =>
         h("tr", {}, h("td", {}, range(g.starts_at, g.ends_at)), h("td", {}, g.patient_name), h("td", {}, CATEGORY[g.required_category]),
           h("td", {}, chip(g.status), g.caregiver_name ? ` ${g.caregiver_name}` : ""),
           h("td", {}, h("span", { class: `hc-chip urg-${g.urgency}` }, { critical: "menos de 6h", high: "menos de 24h", medium: "menos de 72h", low: "mais de 72h" }[g.urgency])),
           h("td", {}, btn("Escalar", () => openShift(g.id), "hc-sm"))))) : empty("Nenhum buraco nos próximos 7 dias."),
-      h("h2", {}, "Ocorrências abertas"),
+      h("h2", { id: "ocorrencias" }, "Ocorrências abertas"),
       incidents.length ? table(["Quando", "Idoso", "Gravidade", "Descrição", "Por", ""], incidents.map((i) =>
         h("tr", {}, h("td", {}, dayTime(i.created_at)), h("td", {}, i.patient_name),
           h("td", {}, h("span", { class: `hc-chip ${i.severity === "high" ? "urg-critical" : i.severity === "medium" ? "urg-medium" : "urg-low"}` },
@@ -428,6 +550,10 @@
     newPeriod.addEventListener("submit", (e) => { e.preventDefault(); act(newPeriod.querySelector("button"), async () => { const p = await post("/api/v1/pay-periods", formData(newPeriod)); location.hash = `#/periodo/${p.id}`; }, "Período criado"); });
 
     clear(view, h("h1", {}, "Pagamentos"),
+      h("ol", { class: "hc-steps" },
+        h("li", { class: pending.length ? "hc-step-now" : "" }, h("strong", {}, "1. Aprovar"), h("span", { class: "hc-small" }, "Confira os plantões realizados abaixo e aprove.")),
+        h("li", {}, h("strong", {}, "2. Fechar o período"), h("span", { class: "hc-small" }, "Crie o período (ex.: a quinzena), abra e feche: os aprovados entram nele.")),
+        h("li", {}, h("strong", {}, "3. Pagar"), h("span", { class: "hc-small" }, "No período fechado, gere os repasses e envie o Pix (Asaas) ou marque como pago."))),
       h("h2", {}, "Plantões realizados a aprovar"),
       pending.length ? h("div", { class: "hc-stack" }, table(["", "Plantão", "Idoso", "Cuidador", "Horas", "Valor bruto"], pending.map((i, n) =>
         h("tr", {}, h("td", {}, boxes[n]), h("td", {}, range(i.starts_at, i.ends_at)), h("td", {}, i.patient_name || ""),

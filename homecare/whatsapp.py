@@ -42,6 +42,14 @@ def configured() -> bool:
     return bool(cfg("WA_TOKEN") and cfg("WA_PHONE_ID"))
 
 
+def br_mobile(peer: str) -> str:
+    """O WhatsApp manda celulares brasileiros antigos sem o 9 (55 + DDD + 8 dígitos). Cadastramos com o 9,
+    então devolvemos o número com o 9 para achar a pessoa e conferir a lista do piloto."""
+    if len(peer) == 12 and peer.startswith("55") and peer[4] in "6789":
+        return peer[:4] + "9" + peer[4:]
+    return peer
+
+
 def allowed_peers() -> set[str] | None:
     """None = modo público. No modo piloto, só esses números recebem e são atendidos."""
     if cfg("WA_MODE", "pilot") == "public":
@@ -121,7 +129,7 @@ def store_webhook(payload: dict) -> int:
                     cur.execute("UPDATE wa_outbox SET delivery = %s WHERE meta_id = %s",
                                 (str(st.get("status", ""))[:20], str(st.get("id", ""))))
                 for m in v.get("messages", []):
-                    peer = str(m.get("from", ""))
+                    peer = br_mobile(str(m.get("from", "")))
                     if not PEER.match(peer) or not m.get("id") or (peers is not None and peer not in peers):
                         continue
                     msg = normalize(m)
