@@ -1,0 +1,30 @@
+{% extends "legal/_doc.html" %}
+{% block title %}Minha conta · Eça{% endblock %}
+{% block doc %}
+<h1>Minha conta</h1>
+<section class="hc-card">
+  <dl class="hc-dl">
+    <dt>Nome</dt><dd>{{ user.name }}</dd>
+    <dt>Celular</dt><dd class="hc-mono">{{ user.phone or "—" }}</dd>
+    <dt>E-mail</dt><dd>{{ user.email or "—" }}</dd>
+  </dl>
+</section>
+<form method="post" action="/logout"><button class="hc-btn hc-ghost hc-block" type="submit">Sair</button></form>
+
+{% if user.role in ("caregiver", "family") %}
+<section class="hc-card hc-stack" id="delete-box">
+  <h2>Excluir minha conta</h2>
+  <p>Você perde o acesso na hora, e seu celular e seu e-mail saem do cadastro.
+  {% if user.role == "caregiver" %}Seus próximos plantões voltam para a coordenação. Ponto, plantões e pagamentos já feitos ficam guardados pelo prazo da lei trabalhista, sem acesso pela conta.
+  {% else %}Você deixa de receber o resumo diário e de ver o dia do idoso.{% endif %}</p>
+  <form id="delete-form" class="hc-stack">
+    <label class="hc-field"><span>Para confirmar, escreva EXCLUIR</span>
+      <input name="confirm" autocomplete="off" autocapitalize="characters" required></label>
+    <button class="hc-btn hc-danger hc-block" type="submit">Excluir minha conta agora</button>
+  </form>
+</section>
+{% else %}
+<p class="hc-muted">Contas da equipe são encerradas pela administração da empresa.</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/conta.js') }}"></script>{% endblock %}

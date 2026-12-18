@@ -55,7 +55,8 @@ def login_page():
     if user and not request.args.get("login"):
         return redirect(home_for(user))
     google = current_app.extensions["google_login"].configured()
-    return render_template("entrar.html", google=google, demo=demo_mode(), error=request.args.get("login"))
+    return render_template("entrar.html", google=google, demo=demo_mode(), error=request.args.get("login"),
+                           excluida=request.args.get("excluida") == "1")
 
 
 @bp.get("/convite/<token>")

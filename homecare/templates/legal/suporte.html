@@ -1,0 +1,19 @@
+{% extends "legal/_doc.html" %}
+{% block title %}Suporte · Eça{% endblock %}
+{% block doc %}
+<h1>Suporte</h1>
+<p>Precisa de ajuda com a Eça? Fale com a gente.</p>
+<section class="hc-card hc-stack">
+  {% if support_email %}<p><strong>E-mail</strong><br><a href="mailto:{{ support_email }}">{{ support_email }}</a></p>{% endif %}
+  <p><strong>WhatsApp</strong><br>Mande <strong>AJUDA</strong> para a Dona Claudia, no mesmo número que envia suas convocações e códigos.</p>
+  <p><strong>Coordenação</strong><br>Cuidadores e famílias também podem falar direto com a coordenação da empresa que atende vocês.</p>
+</section>
+
+<h2>Perguntas frequentes</h2>
+<h3>Como eu entro?</h3>
+<p>Digite seu celular com DDD (ou seu e-mail) na tela de entrada. A Dona Claudia manda um código de 6 dígitos pelo WhatsApp ou e-mail. A conta precisa ter sido criada pela empresa antes.</p>
+<h3>Por que o app pede minha localização?</h3>
+<p>Para confirmar a chegada e a saída no check-in e no check-out e, durante o plantão, para a coordenação saber que o atendimento está acontecendo. Fora do plantão, só se você ligar o compartilhamento no Perfil.</p>
+<h3>Como excluo minha conta?</h3>
+<p>No app ou no site: <strong>Perfil → Minha conta → Excluir minha conta</strong>. O acesso termina na hora. {% if user %}<a href="/conta">Abrir minha conta</a>.{% endif %}</p>
+{% endblock %}

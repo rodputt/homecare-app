@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block body %}
+<main class="hc-narrow hc-doc hc-stack">
+  {% if not nativo %}<a href="/" class="hc-doc-home"><img class="hc-doc-logo" src="{{ url_for('static', filename='brand/eca-logo.svg') }}" alt="Eça"></a>{% endif %}
+  {% block doc %}{% endblock %}
+  <p class="hc-small hc-muted hc-doc-foot">
+    <a href="/privacidade">Privacidade</a> · <a href="/termos">Termos de uso</a> · <a href="/suporte">Suporte</a>
+  </p>
+</main>
+{% endblock %}
