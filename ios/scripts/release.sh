@@ -1,7 +1,7 @@
 #!/bin/bash
 # Archives the app and sends the build to App Store Connect (TestFlight and the App Store use the same upload).
 #
-#   scripts/release.sh archive   build/Eca.xcarchive, signed for the team
+#   scripts/release.sh archive   ~/Library/Developer/Xcode/Eca-release/Eca.xcarchive, signed for the team
 #   scripts/release.sh upload    sends that archive to App Store Connect
 #   scripts/release.sh           both
 #
@@ -16,7 +16,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-ARCHIVE=build/Eca.xcarchive
+# Fora da pasta do projeto: dentro de Documentos (iCloud) o macOS marca os arquivos gerados e a assinatura recusa.
+OUT="$HOME/Library/Developer/Xcode/Eca-release"
+ARCHIVE="$OUT/Eca.xcarchive"
 STEP="${1:-all}"
 
 AUTH=()
@@ -24,19 +26,19 @@ if [ -n "${ASC_KEY_ID:-}" ] && [ -n "${ASC_ISSUER_ID:-}" ]; then
   AUTH=(-authenticationKeyPath "${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8}"
         -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 fi
-mkdir -p build
+mkdir -p "$OUT"
 
 if [ "$STEP" = archive ] || [ "$STEP" = all ]; then
   rm -rf "$ARCHIVE"
   xcodebuild -project Eca.xcodeproj -scheme Eca -configuration Release \
-    -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
-    -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"} archive > build/archive.log 2>&1 || { grep -E "error:|ARCHIVE" build/archive.log | tail -20; exit 1; }
+    -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" -derivedDataPath "$OUT/DerivedData" \
+    -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"} archive > "$OUT/archive.log" 2>&1 || { grep -E "error:|ARCHIVE" "$OUT/archive.log" | tail -20; exit 1; }
   echo "archived $(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$ARCHIVE/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "$ARCHIVE/Info.plist"))"
 fi
 
 if [ "$STEP" = upload ] || [ "$STEP" = all ]; then
-  rm -rf build/export-appstore
+  rm -rf "$OUT/export-appstore"
   xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist Config/ExportOptions-appstore.plist \
-    -exportPath build/export-appstore -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"} > build/upload.log 2>&1 || { grep -E "error|PLA|EXPORT" build/upload.log | tail -20; exit 1; }
-  grep -E "Upload succeeded|EXPORT SUCCEEDED" build/upload.log | tail -2
+    -exportPath "$OUT/export-appstore" -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"} > "$OUT/upload.log" 2>&1 || { grep -E "error|PLA|EXPORT" "$OUT/upload.log" | tail -20; exit 1; }
+  grep -E "Upload succeeded|EXPORT SUCCEEDED" "$OUT/upload.log" | tail -2
 fi

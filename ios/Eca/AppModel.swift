@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Quem está usando o app (pela página que o site abriu) e qual aba está na frente.
@@ -30,10 +31,13 @@ final class AppModel: ObservableObject {
 
     let page: WebPage
     let tracker = ShiftTracker()
+    private var pageChanges: AnyCancellable?
 
     init() {
         page = WebPage()
         page.model = self
+        // A tela raiz observa só o modelo: repassa as mudanças da página (falha de conexão, arquivo baixado).
+        pageChanges = page.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         page.load("/")
     }
 
