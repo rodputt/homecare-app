@@ -290,3 +290,11 @@ def test_webhook_signature_and_storage(app, db, team):
 def test_simulator_refused_when_whatsapp_configured(api, app, team):
     app.config.update(WA_TOKEN="t", WA_PHONE_ID="1")
     assert api.post("/whatsapp/simulate", {"phone": ANA, "text": "oi"}).status_code == 409
+
+
+def test_br_mobile_without_nine():
+    from homecare.whatsapp import br_mobile
+    assert br_mobile("551199488847") == "5511999488847"
+    assert br_mobile("5511999488847") == "5511999488847"
+    assert br_mobile("551132165400") == "551132165400"  # fixo fica como está
+    assert br_mobile("16282354138") == "16282354138"
