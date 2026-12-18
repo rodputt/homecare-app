@@ -62,7 +62,7 @@ def create_staff():
 CAREGIVER_SELECT = (
     "SELECT u.id, u.name, u.email, u.phone, u.status, c.employment_type, c.category, c.cpf, c.coren, "
     "c.hourly_rate_cents, c.address, c.lat, c.lng, c.max_weekly_minutes, c.max_daily_minutes, "
-    "c.min_rest_minutes, c.skills, c.active FROM caregivers c JOIN users u ON u.id = c.user_id "
+    "c.min_rest_minutes, c.skills, c.active, c.pix_key, c.pix_key_type FROM caregivers c JOIN users u ON u.id = c.user_id "
 )
 
 
@@ -79,6 +79,14 @@ def _caregiver_fields(f: Fields, *, creating: bool) -> None:
     f.integer("max_daily_minutes", lo=0, hi=1440)
     f.integer("min_rest_minutes", lo=0, hi=1440)
     f.boolean("active")
+    # Chave Pix para o repasse: só o admin altera, e a mudança vai para a auditoria.
+    f.choice("pix_key_type", ("CPF", "CNPJ", "EMAIL", "PHONE", "EVP"))
+    f.text("pix_key", max_len=140)
+    if ("pix_key" in f.data or "pix_key_type" in f.data) and not f.errors.get("pix_key_type"):
+        if (f.data.get("pix_key") in (None, "")) != (f.data.get("pix_key_type") in (None, "")):
+            f.errors["pix_key"] = "informe pix_key e pix_key_type juntos (ou os dois vazios)"
+        elif f.data.get("pix_key_type") is None and "pix_key_type" in f.data:
+            f.out["pix_key_type"] = None
     skills = f.data.get("skills")
     if skills is not None:
         if not isinstance(skills, list) or not all(isinstance(s, str) and len(s) <= 60 for s in skills):

@@ -46,10 +46,12 @@ def create_app(config: dict | None = None) -> Flask:
 
     from .accounts import bp as accounts_bp
     from .api import api
+    from .asaas import webhook as asaas_webhook
     from .whatsapp import webhook
     app.register_blueprint(api)
     app.register_blueprint(accounts_bp)
     app.register_blueprint(webhook)
+    app.register_blueprint(asaas_webhook)
 
     @app.errorhandler(ApiError)
     def _api_error(exc: ApiError):
