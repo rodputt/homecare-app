@@ -8,6 +8,7 @@ from flask import Flask, jsonify, request
 
 from google_login import GoogleLogin
 from heroku_app import HerokuApp
+from s3_uploads import S3Uploads
 
 from .auth import load_user, on_google_login
 from .http import ApiError
@@ -38,8 +39,17 @@ def create_app(config: dict | None = None) -> Flask:
     heroku.init_app(app)
     GoogleLogin(app, on_login=on_google_login, after_login="/", after_logout="/")
 
+    # Fotos das notas: S3 em produção; S3_BACKEND=local em desenvolvimento, memory nos testes.
+    app.config.setdefault("S3_ALLOWED_TYPES", "png,jpeg,webp")
+    app.config.setdefault("S3_IMAGE_MAX_SIDE", 2000)
+    S3Uploads(app)
+
+    from .accounts import bp as accounts_bp
     from .api import api
+    from .whatsapp import webhook
     app.register_blueprint(api)
+    app.register_blueprint(accounts_bp)
+    app.register_blueprint(webhook)
 
     @app.errorhandler(ApiError)
     def _api_error(exc: ApiError):

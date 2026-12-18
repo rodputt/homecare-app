@@ -2,11 +2,10 @@
 from __future__ import annotations
 
 import logging
-from urllib.parse import urlsplit
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, jsonify
 
-from ..http import ApiError
+from ..http import ApiError, csrf_guard
 
 log = logging.getLogger(__name__)
 
@@ -15,19 +14,7 @@ api = Blueprint("api", __name__, url_prefix="/api/v1")
 
 @api.before_request
 def _csrf_guard():
-    """A sessão é um cookie (SameSite=Lax). Para mudanças de estado exigimos JSON, que um formulário de
-    outro site não consegue enviar sem preflight, e recusamos Origin de outro host."""
-    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-        if not request.is_json:
-            raise ApiError(415, "envie Content-Type: application/json")
-        origin = request.headers.get("Origin")
-        if origin and origin != "null":
-            allowed = {urlsplit(request.host_url).netloc}
-            base = current_app.config.get("BASE_URL")
-            if base:
-                allowed.add(urlsplit(base).netloc)
-            if urlsplit(origin).netloc not in allowed:
-                raise ApiError(403, "origem não permitida")
+    csrf_guard()
 
 
 @api.errorhandler(ApiError)
@@ -45,4 +32,4 @@ def _not_allowed(_exc):
     return jsonify({"error": "método não permitido"}), 405
 
 
-from . import people, plans, schedule  # noqa: E402,F401  (registram as rotas)
+from . import care, messaging, people, plans, schedule  # noqa: E402,F401  (registram as rotas)

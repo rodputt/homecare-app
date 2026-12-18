@@ -238,7 +238,15 @@ def assign(cur: Any, shift: dict, caregiver_id: int, actor: dict, *, confirmed: 
         "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
         (shift["id"], caregiver_id, channel, None if confirmed else next_business_day(now),
          "accepted" if confirmed else "pending", now if confirmed else None, actor["id"]))
+    offer_id = cur.fetchone()["id"]
     new = transition(cur, shift, "confirmed" if confirmed else "offered", actor["id"], caregiver_id=caregiver_id)
+    if not confirmed:
+        # A convocação vai pelo WhatsApp (o cuidador também pode responder pelo app).
+        from .messages import enqueue, offer_params
+        cur.execute("SELECT phone FROM users WHERE id = %s", (caregiver_id,))
+        enqueue(cur, phone=cur.fetchone()["phone"], kind="offer", params=offer_params(cur, offer_id, tz),
+                agency_id=shift["agency_id"], user_id=caregiver_id, dedupe_key=f"offer:{offer_id}",
+                shift_id=shift["id"], offer_id=offer_id)
     if verdict.blockers:
         audit(cur, shift["agency_id"], actor["id"], "shift:force_assign", "shifts", shift["id"],
               after={"caregiver_id": caregiver_id, "blockers": verdict.blockers, "reason": reason})

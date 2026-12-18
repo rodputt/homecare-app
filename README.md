@@ -16,8 +16,8 @@ Back-end em Flask + PostgreSQL no Heroku, montado com os skills de
 
 | Fase | Conteúdo | Situação |
 | --- | --- | --- |
-| 1 | Esquema completo, login Google de admin, idosos, planos semanais, cuidadores, geração de plantões, escala com regras, agenda e buracos | Este código |
-| 2 | WhatsApp (convite, login por código, convocação, check-in, tarefas, notas, ocorrências), fotos no S3 | A fazer |
+| 1 | Esquema completo, login Google de admin, idosos, planos semanais, cuidadores, geração de plantões, escala com regras, agenda e buracos | Pronto |
+| 2 | WhatsApp (convite, login por código, convocação, lembretes, check-in, tarefas, notas, ocorrências, alertas), fotos no S3 | Pronto |
 | 3 | Aprovação de horas, cálculo do intermitente, fechamento, repasse por Pix, contestações, resumo para a família | A fazer |
 | 4 | Front-end | A fazer |
 
@@ -38,6 +38,23 @@ Back-end em Flask + PostgreSQL no Heroku, montado com os skills de
 - **Status** do plantão só muda por `transition()` (`homecare/shifts.py`): plantão com check-in nunca
   volta para cancelado.
 
+## WhatsApp
+
+O webhook só grava (`wa_inbox`); o worker processa as mensagens e envia a fila (`wa_outbox`) a cada 30 s.
+Dentro da janela de 24h, as mensagens saem como texto com botões; fora dela, como template aprovado
+(lista em [docs/whatsapp-templates.md](docs/whatsapp-templates.md)). Sem `WA_TOKEN`, tudo funciona em modo
+simulado, e o admin testa o bot pelo simulador.
+
+Comandos do cuidador: `AGENDA`, `CHEGUEI`, `SAÍ`, `TAREFAS`, `NOTA texto`, `OCORRÊNCIA texto` (começando
+com URGENTE vira gravidade alta e avisa a família responsável), `EXTRATO`, `AJUDA`. Foto durante o plantão
+vira nota com foto; localização completa o check-in. Botões das mensagens aceitam/recusam convocação,
+confirmam o lembrete ("Não vou conseguir" devolve o plantão para os buracos e avisa a coordenação) e marcam tarefas.
+
+O worker manda: convocação, lembrete na véspera e 2h antes, aviso de falta de check-in (15 min ao
+cuidador, 30 min à coordenação), falta registrada quando o plantão termina sem check-in, alerta de
+buraco a menos de 24h e 6h, e o resumo do dia para os familiares que pediram (a partir das 20h).
+Mensagens de familiares são repassadas à coordenação.
+
 ## API (`/api/v1`)
 
 | Rota | Quem |
@@ -51,6 +68,16 @@ Back-end em Flask + PostgreSQL no Heroku, montado com os skills de
 | `GET /schedule/gaps?days=14`, `POST /schedule/generate` | equipe; gerar é só admin |
 | `POST /shifts`, `GET /shifts/{id}`, `GET /shifts/{id}/candidates` | equipe |
 | `POST /shifts/{id}/assign`, `/response`, `/release`, `/cancel` | equipe; o cuidador responde à própria convocação |
+| `GET /my/today` | cuidador: plantão atual com tarefas, convocações pendentes, próximos 7 dias |
+| `POST /shifts/{id}/check-in`, `/check-out` | cuidador (lat/lng opcionais); a equipe ajusta com `at` e `reason` |
+| `GET /shifts/{id}/record`, `POST /shifts/{id}/tasks/{task}/done`, `POST /shifts/{id}/notes` (JSON ou foto multipart), `GET /notes/{id}/photo` | cuidador do plantão e equipe |
+| `POST /shifts/{id}/incidents`, `GET /incidents?open=1`, `POST /incidents/{id}/resolve` | cuidador registra; equipe acompanha |
+| `POST /users/{id}/invite` | equipe (só o admin convida admin/coordenador) |
+| `GET /whatsapp/status`, `/whatsapp/outbox`, `/whatsapp/inbox`, `POST /whatsapp/simulate` | admin (o simulador só funciona sem WhatsApp configurado) |
+
+Fora de `/api/v1`, sem login: `POST /auth/code/request` e `/auth/code/verify` (código de 6 dígitos por
+WhatsApp ou e-mail), `GET /auth/invite/{token}` e `POST /auth/invite/{token}/accept`,
+e o webhook `GET/POST /webhooks/whatsapp`.
 
 Mudanças de estado exigem `Content-Type: application/json` e recusam `Origin` de outro host (proteção
 contra CSRF, já que a sessão é um cookie). Horários em ISO 8601 com fuso; horas do plano em `HH:MM`;

@@ -1,17 +1,88 @@
 {
   "name": "homecare-app",
   "description": "Central de operação para home care: agenda de idosos e escala de cuidadores.",
-  "buildpacks": [{ "url": "heroku/python" }],
+  "buildpacks": [
+    {
+      "url": "heroku/python"
+    }
+  ],
   "formation": {
-    "web": { "quantity": 1, "size": "basic" },
-    "worker": { "quantity": 1, "size": "basic" }
+    "web": {
+      "quantity": 1,
+      "size": "basic"
+    },
+    "worker": {
+      "quantity": 1,
+      "size": "basic"
+    }
   },
-  "addons": ["heroku-postgresql:essential-0"],
+  "addons": [
+    "heroku-postgresql:essential-0"
+  ],
   "env": {
-    "SECRET_KEY": { "description": "Assina os cookies de sessão. Mesmo valor em todos os dynos.", "generator": "secret" },
-    "BASE_URL": { "description": "URL https pública do app.", "required": true },
-    "ADMIN_EMAILS": { "description": "E-mails que viram admin no primeiro login Google.", "required": true },
-    "GOOGLE_OAUTH_CLIENT_ID": { "description": "Cliente OAuth do Google (skill google-login).", "required": true },
-    "GOOGLE_OAUTH_CLIENT_SECRET": { "description": "Segredo do cliente OAuth do Google.", "required": true }
+    "SECRET_KEY": {
+      "description": "Assina os cookies de sessão. Mesmo valor em todos os dynos.",
+      "generator": "secret"
+    },
+    "BASE_URL": {
+      "description": "URL https pública do app.",
+      "required": true
+    },
+    "ADMIN_EMAILS": {
+      "description": "E-mails que viram admin no primeiro login Google.",
+      "required": true
+    },
+    "GOOGLE_OAUTH_CLIENT_ID": {
+      "description": "Cliente OAuth do Google (skill google-login).",
+      "required": true
+    },
+    "GOOGLE_OAUTH_CLIENT_SECRET": {
+      "description": "Segredo do cliente OAuth do Google.",
+      "required": true
+    },
+    "SMTP_URL": {
+      "description": "smtp://usuario:senha@host:587 para códigos e convites por e-mail.",
+      "required": false
+    },
+    "MAIL_FROM": {
+      "description": "Remetente dos e-mails.",
+      "required": false
+    },
+    "WA_TOKEN": {
+      "description": "Token da WhatsApp Cloud API. Vazio = modo simulado.",
+      "required": false
+    },
+    "WA_PHONE_ID": {
+      "description": "ID do número do WhatsApp.",
+      "required": false
+    },
+    "WA_SECRET": {
+      "description": "App secret da Meta (assinatura do webhook).",
+      "required": false
+    },
+    "WA_VERIFY_TOKEN": {
+      "description": "Token de verificação do webhook.",
+      "generator": "secret"
+    },
+    "WA_MODE": {
+      "description": "pilot (só WA_ALLOWED_PEERS) ou public.",
+      "value": "pilot"
+    },
+    "WA_ALLOWED_PEERS": {
+      "description": "Números do piloto sem +, separados por vírgula.",
+      "required": false
+    },
+    "S3_BACKEND": {
+      "description": "s3 em produção (fotos das notas).",
+      "value": "s3"
+    },
+    "S3_BUCKET": {
+      "description": "Bucket privado das fotos.",
+      "required": false
+    },
+    "AWS_REGION": {
+      "description": "Região do bucket.",
+      "required": false
+    }
   }
 }
