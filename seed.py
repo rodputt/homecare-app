@@ -1,0 +1,193 @@
+"""Dados e contas de demonstração (e-mails @homecare.test).
+
+    python seed.py                       # cria admin, coordenação, 4 profissionais, 3 idosos, planos,
+                                         # escala das próximas semanas, histórico pago e um plantão "agora"
+    SEED_ADMIN_EMAIL=voce@gmail.com python seed.py   # também cadastra seu e-mail como admin (login Google)
+
+Com DEMO_MODE=1, a tela /entrar mostra as contas de teste para entrar com um clique.
+Nunca use DEMO_MODE=1 num app com dados reais. Rodar de novo não duplica: o script para se já houver contas de teste.
+Usa a própria API (mesmas validações do painel), com o WhatsApp em modo simulado.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:  # pragma: no cover
+    pass
+
+TZ = ZoneInfo("America/Sao_Paulo")
+DOMAIN = "@homecare.test"
+
+CAREGIVERS = [
+    {"name": "Ana Souza", "phone": "+5511900000001", "email": "ana" + DOMAIN, "category": "cuidador",
+     "hourly_rate_cents": 2500, "pix_key": "ana.pix" + DOMAIN, "pix_key_type": "EMAIL",
+     "address": "Rua Cardeal Arcoverde, 100, Pinheiros", "lat": -23.5615, "lng": -46.6820},
+    {"name": "Bruno Lima", "phone": "+5511900000002", "email": "bruno" + DOMAIN, "category": "cuidador",
+     "hourly_rate_cents": 2300, "address": "Rua Augusta, 900, Consolação", "lat": -23.5534, "lng": -46.6577},
+    {"name": "Carla Dias", "phone": "+5511900000003", "email": "carla" + DOMAIN, "category": "tecnico_enfermagem",
+     "coren": "SP-123456-TE", "hourly_rate_cents": 3200, "address": "Rua Vergueiro, 2000, Vila Mariana",
+     "lat": -23.5869, "lng": -46.6347},
+    {"name": "Diego Rocha", "phone": "+5511900000004", "email": "diego" + DOMAIN, "category": "enfermeiro",
+     "coren": "SP-654321-ENF", "hourly_rate_cents": 4800, "address": "Av. Paulista, 1500, Bela Vista",
+     "lat": -23.5614, "lng": -46.6559},
+]
+
+PATIENTS = [
+    {"patient": {"name": "Dona Maria Oliveira", "birth_date": "1938-04-12", "address": "Rua Teodoro Sampaio, 500, Pinheiros",
+                 "lat": -23.5629, "lng": -46.6825, "care_level": "Dependência parcial",
+                 "notes": "Hipertensa. Usa andador. Gosta de rádio pela manhã."},
+     "contact": {"name": "Carla Oliveira (filha)", "phone": "+5511955550001", "relation": "filha", "is_responsible": True,
+                 "receives_daily_summary": True},
+     "slots": [{"weekday": d, "start": "07:00", "duration_minutes": 480, "category": "cuidador"} for d in range(1, 8)]
+              + [{"weekday": d, "start": "15:00", "duration_minutes": 480, "category": "cuidador"} for d in range(1, 6)],
+     "tasks": [{"title": "Medicação da manhã", "suggested_time": "08:00"}, {"title": "Banho assistido", "suggested_time": "09:30"},
+               {"title": "Almoço e hidratação", "suggested_time": "12:00"},
+               {"title": "Caminhada leve", "suggested_time": "16:00", "required": False}]},
+    {"patient": {"name": "Seu João Batista", "birth_date": "1945-09-30", "address": "Rua Domingos de Morais, 1200, Vila Mariana",
+                 "lat": -23.5895, "lng": -46.6370, "care_level": "Pós-operatório",
+                 "notes": "Curativo diário na perna esquerda. Diabético."},
+     "contact": {"name": "Pedro Batista (filho)", "phone": "+5511955550002", "relation": "filho", "is_responsible": True},
+     "slots": [{"weekday": d, "start": "08:00", "duration_minutes": 240, "category": "tecnico_enfermagem"} for d in range(1, 6)],
+     "tasks": [{"title": "Glicemia capilar", "suggested_time": "08:15"}, {"title": "Curativo", "suggested_time": "09:00"},
+               {"title": "Insulina conforme prescrição", "suggested_time": "11:30"}]},
+    {"patient": {"name": "Dona Lúcia Fernandes", "birth_date": "1932-01-20", "address": "Alameda Santos, 800, Cerqueira César",
+                 "lat": -23.5650, "lng": -46.6530, "care_level": "Alzheimer moderado",
+                 "notes": "Agitação à noite. Não deixar sozinha."},
+     "contact": {"name": "Rita Fernandes (sobrinha)", "phone": "+5511955550003", "relation": "sobrinha",
+                 "is_responsible": True, "receives_daily_summary": True},
+     "slots": [{"weekday": d, "start": "22:00", "duration_minutes": 480, "category": "cuidador"} for d in (1, 3, 5)]
+              + [{"weekday": 6, "start": "10:00", "duration_minutes": 120, "category": "enfermeiro"}],
+     "tasks": [{"title": "Medicação da noite", "suggested_time": "22:30"}, {"title": "Ronda de conforto", "suggested_time": "02:00"}]},
+]
+
+# Disponibilidade semanal (início, fim) de cada profissional.
+AVAIL = {
+    "Ana Souza": [(d, "06:00", "24:00") for d in range(1, 8)],
+    "Bruno Lima": [(d, "06:00", "24:00") for d in range(1, 8)] + [(d, "00:00", "07:00") for d in range(1, 8)],
+    "Carla Dias": [(d, "07:00", "19:00") for d in range(1, 7)],
+    "Diego Rocha": [(d, "08:00", "18:00") for d in range(1, 7)],
+}
+
+
+def main() -> int:
+    os.environ.pop("WA_TOKEN", None)  # o seed nunca manda WhatsApp de verdade
+    from heroku_app import get_db
+    from homecare import create_app
+    from homecare.payroll import create_pay_item
+
+    app = create_app()
+    with app.app_context():
+        db = get_db()
+        if db.query("SELECT 1 FROM users WHERE email LIKE %s LIMIT 1", ("%" + DOMAIN,)):
+            print("Já existem contas de teste (@homecare.test). Nada a fazer.")
+            return 0
+        agency = db.query("SELECT id FROM agencies ORDER BY id LIMIT 1")
+        agency_id = agency[0]["id"] if agency else db.query(
+            "INSERT INTO agencies (name) VALUES (%s) RETURNING id", (os.getenv("AGENCY_NAME", "Home Care Demo"),))[0]["id"]
+        admin_id = db.query("INSERT INTO users (agency_id, role, name, email, phone, status) VALUES (%s, 'admin', "
+                            "'Admin (teste)', %s, '+5511900000090', 'active') RETURNING id",
+                            (agency_id, "admin" + DOMAIN))[0]["id"]
+        db.query("INSERT INTO users (agency_id, role, name, email, phone, status) VALUES (%s, 'coordinator', "
+                 "'Coordenação (teste)', %s, '+5511900000091', 'active')", (agency_id, "coordenacao" + DOMAIN))
+        real = (os.getenv("SEED_ADMIN_EMAIL") or "").strip().lower()
+        if real and not db.query("SELECT 1 FROM users WHERE email = %s", (real,)):
+            db.query("INSERT INTO users (agency_id, role, name, email) VALUES (%s, 'admin', %s, %s)",
+                     (agency_id, real.split("@")[0], real))
+
+        c = app.test_client()
+        with c.session_transaction() as s:
+            s["uid"] = admin_id
+
+        def call(method: str, url: str, body: dict | None = None) -> dict:
+            r = c.open("/api/v1" + url, method=method, json=body if body is not None else {})
+            if r.status_code >= 400:
+                raise SystemExit(f"{method} {url} -> {r.status_code} {r.get_json()}")
+            return r.get_json()
+
+        cg_ids = {}
+        for cg in CAREGIVERS:
+            cid = call("POST", "/caregivers", cg)["id"]
+            cg_ids[cg["name"]] = cid
+            call("PUT", f"/caregivers/{cid}/availability",
+                 {"windows": [{"weekday": d, "start": a, "end": b} for d, a, b in AVAIL[cg["name"]]]})
+        db.query("UPDATE users SET status = 'active' WHERE id = ANY(%s)", (list(cg_ids.values()),))
+        db.query("INSERT INTO consents (user_id, purpose, terms_version) SELECT unnest(%s::bigint[]), "
+                 "'contrato_e_privacidade', 'demo'", (list(cg_ids.values()),))
+
+        today = datetime.now(TZ).date()
+        pids = []
+        for p in PATIENTS:
+            pid = call("POST", "/patients", p["patient"])["id"]
+            pids.append(pid)
+            call("POST", f"/patients/{pid}/contacts", p["contact"])
+            call("POST", f"/patients/{pid}/care-plan", {"valid_from": today.isoformat(),
+                                                         "slots": p["slots"], "tasks": p["tasks"]})
+        db.query("UPDATE patient_contacts SET consent_at = now() WHERE receives_daily_summary")
+
+        # Escala das próximas 3 semanas: candidato mais bem colocado; alguns ficam como convocação ou buraco.
+        gaps = c.get("/api/v1/schedule/gaps?days=21").get_json()
+        filled = 0
+        for i, g in enumerate(gaps):
+            if i % 9 == 4:
+                continue  # deixa buracos para a demonstração
+            cands = [x for x in c.get(f"/api/v1/shifts/{g['id']}/candidates").get_json() if x["eligible"]]
+            if not cands:
+                continue
+            confirmed = i % 7 != 3  # alguns ficam como convocação pendente
+            r = c.post(f"/api/v1/shifts/{g['id']}/assign", json={"caregiver_id": cands[0]["caregiver_id"],
+                                                                  "confirmed": confirmed, "channel": "phone" if confirmed else "whatsapp"})
+            filled += r.status_code == 200
+
+        # Histórico: plantões das duas últimas semanas, realizados e com valores (alguns aprovados, alguns pagos).
+        now = datetime.now(timezone.utc)
+        with db.connection() as conn, conn.cursor() as cur:
+            history = 0
+            for back in range(14, 0, -1):
+                for pid, who, start_h, hours in ((pids[0], "Ana Souza", 7, 8), (pids[1], "Carla Dias", 8, 4)):
+                    day = today - timedelta(days=back)
+                    if pid == pids[1] and day.isoweekday() > 5:
+                        continue
+                    starts = datetime(day.year, day.month, day.day, start_h, tzinfo=TZ)
+                    ends = starts + timedelta(hours=hours)
+                    cid = cg_ids[who]
+                    cat = "cuidador" if who == "Ana Souza" else "tecnico_enfermagem"
+                    cur.execute("INSERT INTO shifts (agency_id, patient_id, starts_at, ends_at, required_category, "
+                                "caregiver_id, status) VALUES (%s, %s, %s, %s, %s, %s, 'completed') RETURNING *",
+                                (agency_id, pid, starts, ends, cat, cid))
+                    sh = cur.fetchone()
+                    cur.execute("INSERT INTO attendances (shift_id, check_in_at, check_out_at, method) VALUES "
+                                "(%s, %s, %s, 'whatsapp')", (sh["id"], starts + timedelta(minutes=3), ends + timedelta(minutes=5)))
+                    cur.execute("INSERT INTO care_notes (shift_id, author_id, body, source) VALUES (%s, %s, %s, 'whatsapp')",
+                                (sh["id"], cid, "Plantão tranquilo. Alimentou-se bem e tomou a medicação no horário."))
+                    create_pay_item(cur, sh)
+                    history += 1
+        # Aprova os mais antigos (a última semana fica para aprovar na demonstração).
+        old = db.query("SELECT pi.id FROM pay_items pi JOIN shifts sh ON sh.id = pi.shift_id "
+                       "WHERE sh.starts_at < %s", (now - timedelta(days=7),))
+        if old:
+            call("POST", "/pay-items/approve", {"ids": [r["id"] for r in old]})
+
+        # Um plantão "agora" para a Ana testar check-in, tarefas e check-out no app ou no simulador.
+        starts = now + timedelta(minutes=10)
+        sid = call("POST", "/shifts", {"patient_id": pids[2], "starts_at": starts.isoformat(),
+                                       "ends_at": (starts + timedelta(hours=6)).isoformat(), "category": "cuidador"})["id"]
+        r = c.post(f"/api/v1/shifts/{sid}/assign", json={"caregiver_id": cg_ids["Ana Souza"], "confirmed": True,
+                                                         "channel": "phone", "force": True, "reason": "demonstração"})
+        now_ok = r.status_code == 200
+
+        db.close()
+    print(f"Pronto: {len(cg_ids)} profissionais, {len(pids)} idosos, {filled} plantões escalados, "
+          f"{history} plantões no histórico" + (", 1 plantão agora para a Ana" if now_ok else "") + ".")
+    print("Contas de teste: admin@homecare.test, coordenacao@homecare.test, ana@, bruno@, carla@, diego@homecare.test.")
+    print("Com DEMO_MODE=1, entre por /entrar sem senha. Sem DEMO_MODE, use o código por WhatsApp (simulado).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

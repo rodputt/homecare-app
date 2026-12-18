@@ -95,6 +95,10 @@
     "ASAAS_WEBHOOK_TOKEN": {
       "description": "Token do webhook do Asaas (header asaas-access-token).",
       "generator": "secret"
+    },
+    "DEMO_MODE": {
+      "description": "1 mostra as contas de teste (@homecare.test) na tela de entrada. Desligue com dados reais.",
+      "value": "0"
     }
   }
 }

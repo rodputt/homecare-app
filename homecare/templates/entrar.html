@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Entrar · Home Care{% endblock %}
+{% block body %}
+<main class="hc-narrow hc-stack">
+  <h1>Home Care</h1>
+  {% if error %}
+  <div class="hc-msg hc-err" role="alert">
+    {% if error == "sem-conta" %}Não encontramos uma conta com esse e-mail. Peça à coordenação para cadastrar você.
+    {% elif error == "desativada" %}Esta conta está desativada.
+    {% elif error == "conflito" %}Este e-mail já está ligado a outra conta Google.
+    {% else %}Não foi possível entrar. Tente de novo.{% endif %}
+  </div>
+  {% endif %}
+
+  {% if google %}
+  <section class="hc-card hc-stack">
+    <h2>Equipe da empresa</h2>
+    <a class="hc-btn hc-block" href="{{ url_for('google_login.start') }}">Entrar com Google</a>
+  </section>
+  {% endif %}
+
+  <section class="hc-card hc-stack" id="code-box">
+    <h2>Entrar com código</h2>
+    <p class="hc-muted">Mandamos um código de 6 dígitos para o seu WhatsApp ou e-mail cadastrado.</p>
+    <form id="code-request" class="hc-stack">
+      <label class="hc-field"><span>Celular com DDD ou e-mail</span>
+        <input name="destination" autocomplete="username" required placeholder="(11) 98888-7777"></label>
+      <button class="hc-btn hc-block" type="submit">Receber código</button>
+    </form>
+    <form id="code-verify" class="hc-stack" hidden>
+      <p id="code-sent" class="hc-muted"></p>
+      <label class="hc-field"><span>Código</span>
+        <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+      <button class="hc-btn hc-block" type="submit">Entrar</button>
+      <button class="hc-linkbtn" type="button" id="code-back">Usar outro contato</button>
+    </form>
+  </section>
+
+  {% if demo %}
+  <section class="hc-card hc-stack" id="demo-box">
+    <h2>Contas de teste</h2>
+    <p class="hc-muted">Modo demonstração: entre com um clique em qualquer conta de teste.</p>
+    <div id="demo-list" class="hc-stack"></div>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/entrar.js') }}"></script>{% endblock %}

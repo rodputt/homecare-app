@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Meus plantões · Home Care{% endblock %}
+{% block body %}
+<header class="hc-header">
+  <span class="hc-brandname">Home Care</span>
+  <span class="hc-who">{{ user.name }} ·
+    <form method="post" action="/logout" class="hc-inline"><button class="hc-linkbtn" type="submit">Sair</button></form>
+  </span>
+</header>
+<main class="hc-app" id="view" data-uid="{{ user.id }}"></main>
+<nav class="hc-tabbar" aria-label="Seções">
+  <a href="#/hoje">Hoje</a>
+  <a href="#/agenda">Agenda</a>
+  <a href="#/extrato">Extrato</a>
+</nav>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/app.js') }}"></script>{% endblock %}
