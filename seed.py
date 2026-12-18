@@ -9,6 +9,8 @@ você verificou no painel da Meta. Funciona também depois do seed (só atualiza
     SEED_CAREGIVER_PHONE=+55119... python seed.py    # vira o celular da Ana Souza (cuidadora)
     SEED_ADMIN_PHONE=+55119...     python seed.py    # vira o celular do Admin (teste): alertas e BURACOS
     SEED_FAMILY_PHONE=+55119...    python seed.py    # vira o celular da família (Rita, sobrinha da Dona Lúcia)
+Rodar de novo num banco que já tem as contas também define o valor por hora e o pagador (CPF de teste) dos
+idosos da demonstração, para testar a cobrança das famílias.
 Lembre de colocar os mesmos números (só dígitos) em WA_ALLOWED_PEERS.
 
 Com DEMO_MODE=1, a tela /entrar mostra as contas de teste para entrar com um clique.
@@ -82,6 +84,28 @@ AVAIL = {
 }
 
 
+# Cobrança das famílias: valor por hora de cada idoso e quem paga (CPFs de teste, com dígitos válidos).
+BILLING = {
+    "Dona Maria Oliveira": (4500, "Carla Oliveira (filha)", "15201460194"),
+    "Seu João Batista": (7000, "Pedro Batista (filho)", "57081111513"),
+    "Dona Lúcia Fernandes": (4800, "Rita Fernandes (sobrinha)", "05836142726"),
+}
+
+
+def apply_demo_billing(db) -> int:
+    """Valor por hora e pagador de cada idoso da demonstração, sem mexer no que o admin já definiu."""
+    n = 0
+    for patient, (rate, contact, cpf) in BILLING.items():
+        rows = db.query("UPDATE patients SET billing_hourly_cents = %s WHERE name = %s AND billing_hourly_cents IS NULL "
+                        "RETURNING id", (rate, patient))
+        n += len(rows)
+        db.query("UPDATE patient_contacts pc SET is_payer = true, cpf_cnpj = %s, "
+                 "email = coalesce(pc.email, %s) FROM patients p WHERE p.id = pc.patient_id AND p.name = %s "
+                 "AND pc.name = %s AND NOT EXISTS (SELECT 1 FROM patient_contacts o WHERE o.patient_id = p.id AND o.is_payer)",
+                 (cpf, contact.split(" ")[0].lower() + ".familia" + DOMAIN, patient, contact))
+    return n
+
+
 PHONE_ENV = {  # variável -> conta de teste que recebe o celular real
     "SEED_CAREGIVER_PHONE": ("users", "ana" + DOMAIN),
     "SEED_ADMIN_PHONE": ("users", "admin" + DOMAIN),
@@ -122,10 +146,13 @@ def main() -> int:
         db = get_db()
         if db.query("SELECT 1 FROM users WHERE email LIKE %s LIMIT 1", ("%" + DOMAIN,)):
             changed = apply_demo_phones(db)
+            billed = apply_demo_billing(db)
             db.close()
             if changed:
                 print("Telefones da demonstração atualizados: " + ", ".join(changed))
-            else:
+            if billed:
+                print(f"Valor por hora e pagador definidos em {billed} idosos da demonstração.")
+            if not changed and not billed:
                 print("Já existem contas de teste (@homecare.test). Nada a fazer.")
             return 0
         agency = db.query("SELECT id FROM agencies ORDER BY id LIMIT 1")
@@ -197,14 +224,17 @@ def main() -> int:
         with db.connection() as conn, conn.cursor() as cur:
             history = 0
             for back in range(14, 0, -1):
-                for pid, who, start_h, hours in ((pids[0], "Ana Souza", 7, 8), (pids[1], "Carla Dias", 8, 4)):
+                for pid, who, start_h, hours in ((pids[0], "Ana Souza", 7, 8), (pids[1], "Carla Dias", 8, 4),
+                                                 (pids[2], "Bruno Lima", 22, 8)):
                     day = today - timedelta(days=back)
                     if pid == pids[1] and day.isoweekday() > 5:
+                        continue
+                    if pid == pids[2] and day.isoweekday() not in (1, 3, 5):
                         continue
                     starts = datetime(day.year, day.month, day.day, start_h, tzinfo=TZ)
                     ends = starts + timedelta(hours=hours)
                     cid = cg_ids[who]
-                    cat = "cuidador" if who == "Ana Souza" else "tecnico_enfermagem"
+                    cat = "tecnico_enfermagem" if who == "Carla Dias" else "cuidador"
                     cur.execute("INSERT INTO shifts (agency_id, patient_id, starts_at, ends_at, required_category, "
                                 "caregiver_id, status) VALUES (%s, %s, %s, %s, %s, %s, 'completed') RETURNING *",
                                 (agency_id, pid, starts, ends, cat, cid))
@@ -229,6 +259,7 @@ def main() -> int:
                                                          "channel": "phone", "force": True, "reason": "demonstração"})
         now_ok = r.status_code == 200
         changed = apply_demo_phones(db)
+        apply_demo_billing(db)
 
         db.close()
     print(f"Pronto: {len(cg_ids)} profissionais, {len(pids)} idosos, {filled} plantões escalados, "

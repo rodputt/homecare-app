@@ -94,6 +94,7 @@ const HC = (() => {
     processing: "processando", void: "anulado", active: "ativo", invited: "convidado", disabled: "desativado",
     simulated: "simulado", sent: "enviado", skipped: "pulado", review: "revisar", accepted: "aceita",
     declined: "recusada", expired: "expirada", withdrawn: "retirada", closed: "fechado", rejected: "recusada",
+    draft: "rascunho", overdue: "vencida", refunded: "estornada",
   };
   const CATEGORY = { cuidador: "Cuidador(a)", tecnico_enfermagem: "Técnico(a) de enfermagem", enfermeiro: "Enfermeiro(a)" };
   const WEEKDAYS = ["", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];

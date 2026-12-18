@@ -74,6 +74,9 @@ KINDS: dict[str, Kind] = {
     "family_summary": Kind(
         lambda p: {"text": p["text"]},
         template="resumo_dia", template_params=("patient", "text")),
+    "invoice": Kind(
+        lambda p: {"text": p["text"]},
+        template="fatura_disponivel", template_params=("patient", "amount", "due", "link")),
     "pay_update": Kind(
         lambda p: {"text": p["text"], "buttons": [("extrato", "Ver extrato")]},
         template="atualizacao_pagamento", template_params=("text",), template_buttons=lambda p: ["extrato"]),
