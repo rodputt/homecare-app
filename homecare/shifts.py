@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 
+from . import geo
 from .audit import audit
 from .http import ApiError
 from .scheduling import (CAN_COVER, CandidateInfo, ShiftInfo, Slot, Window, expand_slots, rank_candidates,
@@ -137,6 +138,10 @@ def retire_plan_shifts(cur: Any, agency_id: int, plan_ids: list[int], from_momen
 
 # --------------------------------------------------------------------------- candidatos
 
+# Plantão que começa dentro deste prazo usa a localização ao vivo para medir a distância.
+LIVE_WINDOW = timedelta(hours=3)
+
+
 def _shift_info(cur: Any, shift: dict) -> ShiftInfo:
     cur.execute("SELECT lat, lng FROM patients WHERE id = %s", (shift["patient_id"],))
     p = cur.fetchone()
@@ -145,8 +150,9 @@ def _shift_info(cur: Any, shift: dict) -> ShiftInfo:
         cur.execute("SELECT preferred_caregiver_id FROM care_plan_slots WHERE id = %s", (shift["slot_id"],))
         row = cur.fetchone()
         preferred = row and row["preferred_caregiver_id"]
+    soon = shift["starts_at"] - datetime.now(shift["starts_at"].tzinfo) <= LIVE_WINDOW
     return ShiftInfo(shift["starts_at"], shift["ends_at"], shift["required_category"],
-                     p["lat"], p["lng"], preferred)
+                     p["lat"], p["lng"], preferred, use_live=soon)
 
 
 def load_candidates(cur: Any, shift: dict, tz: ZoneInfo, caregiver_ids: list[int] | None = None) -> list[CandidateInfo]:
@@ -185,7 +191,10 @@ def load_candidates(cur: Any, shift: dict, tz: ZoneInfo, caregiver_ids: list[int
     return [
         CandidateInfo(
             caregiver_id=c["user_id"], name=c["name"], category=c["category"], active=c["active"],
-            lat=c["lat"], lng=c["lng"], max_weekly_minutes=c["max_weekly_minutes"],
+            lat=c["lat"], lng=c["lng"],
+            live_lat=c["last_lat"] if geo.is_fresh(c["last_seen_at"]) else None,
+            live_lng=c["last_lng"] if geo.is_fresh(c["last_seen_at"]) else None,
+            max_weekly_minutes=c["max_weekly_minutes"],
             max_daily_minutes=c["max_daily_minutes"], min_rest_minutes=c["min_rest_minutes"],
             availability=avail[c["user_id"]], time_off=off[c["user_id"]], shifts=busy[c["user_id"]],
             past_visits_to_patient=visits.get(c["user_id"], 0),

@@ -106,6 +106,9 @@ class CandidateInfo:
     active: bool = True
     lat: float | None = None
     lng: float | None = None
+    # Localização ao vivo recente (o carregador só preenche se ainda está fresca).
+    live_lat: float | None = None
+    live_lng: float | None = None
     max_weekly_minutes: int = 2400
     max_daily_minutes: int = 480
     min_rest_minutes: int = 660
@@ -124,6 +127,8 @@ class ShiftInfo:
     patient_lat: float | None = None
     patient_lng: float | None = None
     preferred_caregiver_id: int | None = None
+    # Plantão começando logo: vale a distância de onde o cuidador está agora, não da casa dele.
+    use_live: bool = False
 
 
 @dataclass
@@ -135,6 +140,7 @@ class Verdict:
     score: float = 0.0
     reasons: list[str] = field(default_factory=list)
     distance_km: float | None = None
+    distance_from: str | None = None  # "home" (endereço do cuidador) ou "live" (onde ele está agora)
     week_minutes: int = 0
 
     def as_dict(self) -> dict:
@@ -142,6 +148,7 @@ class Verdict:
             "caregiver_id": self.caregiver_id, "name": self.name, "eligible": self.eligible,
             "blockers": self.blockers, "score": round(self.score, 1), "reasons": self.reasons,
             "distance_km": None if self.distance_km is None else round(self.distance_km, 1),
+            "distance_from": self.distance_from,
             "week_minutes": self.week_minutes,
         }
 
@@ -242,8 +249,13 @@ def check_candidate(shift: ShiftInfo, c: CandidateInfo, tz: ZoneInfo) -> Verdict
             break
 
     v = Verdict(c.caregiver_id, c.name, not blockers, blockers, week_minutes=week)
-    if c.lat is not None and c.lng is not None and shift.patient_lat is not None and shift.patient_lng is not None:
-        v.distance_km = haversine_km(c.lat, c.lng, shift.patient_lat, shift.patient_lng)
+    if shift.patient_lat is not None and shift.patient_lng is not None:
+        if shift.use_live and c.live_lat is not None and c.live_lng is not None:
+            v.distance_km = haversine_km(c.live_lat, c.live_lng, shift.patient_lat, shift.patient_lng)
+            v.distance_from = "live"
+        elif c.lat is not None and c.lng is not None:
+            v.distance_km = haversine_km(c.lat, c.lng, shift.patient_lat, shift.patient_lng)
+            v.distance_from = "home"
     return v
 
 
@@ -257,7 +269,8 @@ def score(v: Verdict, shift: ShiftInfo, c: CandidateInfo) -> None:
         v.reasons.append(f"já atendeu o idoso {c.past_visits_to_patient}x")
     if v.distance_km is not None:
         s -= v.distance_km * 2
-        v.reasons.append(f"{v.distance_km:.1f} km do idoso")
+        where = "agora" if v.distance_from == "live" else "de casa"
+        v.reasons.append(f"{v.distance_km:.1f} km do idoso ({where})")
     s -= v.week_minutes / 60
     v.reasons.append(f"{v.week_minutes / 60:.1f}h na semana")
     if c.category != shift.required_category:

@@ -8,6 +8,7 @@ from flask import jsonify
 
 from heroku_app import get_db
 
+from .. import geo
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
@@ -62,7 +63,8 @@ def create_staff():
 CAREGIVER_SELECT = (
     "SELECT u.id, u.name, u.email, u.phone, u.status, c.employment_type, c.category, c.cpf, c.coren, "
     "c.hourly_rate_cents, c.address, c.lat, c.lng, c.max_weekly_minutes, c.max_daily_minutes, "
-    "c.min_rest_minutes, c.skills, c.active, c.pix_key, c.pix_key_type FROM caregivers c JOIN users u ON u.id = c.user_id "
+    "c.min_rest_minutes, c.skills, c.active, c.pix_key, c.pix_key_type, c.geo_source, c.share_location, "
+    "c.last_lat, c.last_lng, c.last_accuracy_m, c.last_seen_at, c.last_source FROM caregivers c JOIN users u ON u.id = c.user_id "
 )
 
 
@@ -125,6 +127,7 @@ def create_caregiver():
     if f.out.get("category") in ("tecnico_enfermagem", "enfermeiro") and not f.out.get("coren"):
         f.errors["coren"] = "obrigatório para técnico de enfermagem e enfermeiro"
     f.check()
+    warning = geo.apply_address(f.out)
     me_ = current()
     cols = [k for k in f.out if k not in ("name", "phone", "email")]
     with get_db().connection() as conn, conn.cursor() as cur:
@@ -139,6 +142,7 @@ def create_caregiver():
             f"VALUES (%s, %s{', %s' * len(cols)})", [uid, me_["agency_id"], *[f.out[c] for c in cols]])
         row = _get_caregiver(cur, me_["agency_id"], uid)
         audit(cur, me_["agency_id"], me_["id"], "create", "caregivers", uid, after=row)
+    row["geo_warning"] = warning
     return jsonify(to_json(row)), 201
 
 
@@ -161,6 +165,7 @@ def update_caregiver(cid: int):
     f.email("email")
     _caregiver_fields(f, creating=False)
     f.check()
+    warning = geo.apply_address(f.out)
     me_ = current()
     with get_db().connection() as conn, conn.cursor() as cur:
         before = _get_caregiver(cur, me_["agency_id"], cid)
@@ -179,6 +184,7 @@ def update_caregiver(cid: int):
             raise ApiError(422, "dados inconsistentes (técnico e enfermeiro precisam de Coren)") from None
         after = _get_caregiver(cur, me_["agency_id"], cid)
         audit(cur, me_["agency_id"], me_["id"], "update", "caregivers", cid, before=before, after=after)
+    after["geo_warning"] = warning
     return jsonify(to_json(after))
 
 
@@ -247,7 +253,7 @@ def add_time_off(cid: int):
 
 # --------------------------------------------------------------------------- idosos
 
-PATIENT_COLS = ("name", "birth_date", "cpf", "address", "lat", "lng", "care_level", "notes", "status")
+PATIENT_COLS = ("name", "birth_date", "cpf", "address", "lat", "lng", "geo_source", "care_level", "notes", "status")
 
 
 def _patient_fields(f: Fields, *, creating: bool) -> None:
@@ -287,6 +293,7 @@ def create_patient():
     f = Fields(body())
     _patient_fields(f, creating=True)
     f.check()
+    warning = geo.apply_address(f.out)
     me_ = current()
     cols = [c for c in PATIENT_COLS if c in f.out]
     with get_db().connection() as conn, conn.cursor() as cur:
@@ -295,6 +302,7 @@ def create_patient():
         pid = cur.fetchone()["id"]
         row = _get_patient(cur, me_["agency_id"], pid)
         audit(cur, me_["agency_id"], me_["id"], "create", "patients", pid, after=row)
+    row["geo_warning"] = warning
     return jsonify(to_json(row)), 201
 
 
@@ -313,6 +321,7 @@ def update_patient(pid: int):
     f.check()
     if not f.out:
         raise ApiError(422, "nada para alterar")
+    warning = geo.apply_address(f.out)
     me_ = current()
     with get_db().connection() as conn, conn.cursor() as cur:
         before = _get_patient(cur, me_["agency_id"], pid)
@@ -320,6 +329,7 @@ def update_patient(pid: int):
                     "WHERE id = %s", [*f.out.values(), pid])
         after = _get_patient(cur, me_["agency_id"], pid)
         audit(cur, me_["agency_id"], me_["id"], "update", "patients", pid, before=before, after=after)
+    after["geo_warning"] = warning
     return jsonify(to_json(after))
 
 

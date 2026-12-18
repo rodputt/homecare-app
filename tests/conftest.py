@@ -10,6 +10,7 @@ import os
 import pytest
 
 TEST_DB = os.environ.get("TEST_DATABASE_URL")
+os.environ.setdefault("GEOCODER", "off")  # nada de mapa de verdade nos testes
 
 
 @pytest.fixture(scope="session")
