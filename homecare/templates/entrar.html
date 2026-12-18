@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Entrar · Home Care{% endblock %}
+{% block title %}Entrar · Eça{% endblock %}
 {% block body %}
 <main class="hc-narrow hc-stack">
-  <h1>Home Care</h1>
+  <img class="hc-logo-hero" src="{{ url_for('static', filename='brand/eca-logo.svg') }}" alt="Eça">
+  <p class="hc-tagline">A casa continua sua.</p>
   {% if error %}
   <div class="hc-msg hc-err" role="alert">
     {% if error == "sem-conta" %}Não encontramos uma conta com esse e-mail. Peça à coordenação para cadastrar você.
@@ -20,8 +21,8 @@
   {% endif %}
 
   <section class="hc-card hc-stack" id="code-box">
-    <h2>Entrar com código</h2>
-    <p class="hc-muted">Mandamos um código de 6 dígitos para o seu WhatsApp ou e-mail cadastrado.</p>
+    <h2>Cuidadores e famílias</h2>
+    <p class="hc-muted">A Dona Claudia manda um código de 6 dígitos para o seu WhatsApp ou e-mail cadastrado.</p>
     <form id="code-request" class="hc-stack">
       <label class="hc-field"><span>Celular com DDD ou e-mail</span>
         <input name="destination" autocomplete="username" required placeholder="(11) 98888-7777"></label>

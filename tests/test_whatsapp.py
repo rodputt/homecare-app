@@ -144,7 +144,7 @@ def test_offer_sent_and_accepted_on_whatsapp(api, db, team):
 def test_shift_on_whatsapp_end_to_end(api, db, team):
     sid = extra_shift(api, team["pid"], timedelta(minutes=10))
     assert api.post(f"/shifts/{sid}/assign", {"caregiver_id": team["ana"], "confirmed": True}).status_code == 200
-    assert "Check-in registrado" in sim(api, ANA, text="cheguei")[0]
+    assert "Check-in às" in sim(api, ANA, text="cheguei")[0]
     assert sim(api, ANA, lat=-23.56, lng=-46.69) == ["Localização registrada."]
     assert "Pode escrever" in sim(api, ANA, text="Nota")[0]
     assert "Nota registrada" in sim(api, ANA, text="Almoçou bem e tomou os remédios")[0]
@@ -152,7 +152,7 @@ def test_shift_on_whatsapp_end_to_end(api, db, team):
     assert "SAMU" in replies[0]
     alert = [m for m in outbox(db, kind="staff_alert") if "Ocorrência (ALTA)" in m["params"]["text"]]
     assert alert and alert[0]["phone"] == ADMIN_PHONE
-    assert "Check-out registrado" in sim(api, ANA, text="Saí")[0]
+    assert "Check-out às" in sim(api, ANA, text="Saí")[0]
 
     rec = api.get(f"/shifts/{sid}/record").json
     assert rec["shift"]["status"] == "completed" and rec["attendance"]["method"] == "whatsapp"

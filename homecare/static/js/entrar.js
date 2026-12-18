@@ -24,7 +24,7 @@
 
   const list = document.getElementById("demo-list");
   if (list) {
-    const ROLE = { admin: "Admin", coordinator: "Coordenação", caregiver: "Cuidador(a)" };
+    const ROLE = { admin: "Admin", coordinator: "Coordenação", caregiver: "Cuidador(a)", family: "Família" };
     get("/entrar/demo").then((rows) => {
       if (!rows.length) list.append(h("p", { class: "hc-muted" }, "Nenhuma conta de teste. Rode python seed.py."));
       for (const u of rows) {

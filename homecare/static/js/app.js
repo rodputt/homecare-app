@@ -6,14 +6,17 @@
   const btn = (label, onclick, cls = "") => h("button", { class: `hc-btn ${cls}`, type: "button", onclick }, label);
   const empty = (t) => h("p", { class: "hc-muted" }, t);
 
-  const routes = { hoje: today, agenda: agenda, extrato: statement };
+  const routes = { hoje: () => today(false), convites: () => today(true), agenda: agenda, extrato: statement, perfil: profile };
+  const FIRST = (view.dataset.name || "").split(" ")[0];
+  const hello = () => { const hr = new Date().getHours(); return hr < 12 ? "Bom dia" : hr < 18 ? "Boa tarde" : "Boa noite"; };
+  document.getElementById("today-date").textContent = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", month: "short" }).format(new Date());
   async function render() {
     const name = location.hash.replace(/^#\//, "") || "hoje";
     for (const a of document.querySelectorAll(".hc-tabbar a")) {
       if (a.getAttribute("href") === `#/${name}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
     clear(view, empty("Carregando…"));
-    try { await (routes[name] || today)(); } catch (e) { clear(view, h("div", { class: "hc-msg hc-err", role: "alert" }, e.message)); }
+    try { await (routes[name] || routes.hoje)(); } catch (e) { clear(view, h("div", { class: "hc-msg hc-err", role: "alert" }, e.message)); }
   }
   window.addEventListener("hashchange", render);
 
@@ -25,13 +28,17 @@
     });
   }
 
-  async function today() {
+  async function today(allOffers) {
     const d = await get("/api/v1/my/today");
-    const parts = [h("h1", {}, "Hoje")];
+    const parts = [h("h1", {}, `${hello()}, ${FIRST}`)];
 
-    for (const o of d.offers) {
-      parts.push(h("section", { class: "hc-card hc-highlight hc-stack" },
-        h("h2", {}, "Convocação de plantão"),
+    const s = d.current;
+    if (s) parts.push(currentShift(s));
+    else parts.push(h("section", { class: "hc-card" }, h("h2", {}, "Nenhum plantão agora"),
+      empty("O check-in abre 30 minutos antes do início do plantão.")));
+    if (d.offers.length) parts.push(h("h2", {}, d.offers.length === 1 ? "1 convite para responder" : `${d.offers.length} convites para responder`));
+    for (const o of allOffers ? d.offers : d.offers.slice(0, 2)) {
+      parts.push(h("section", { class: "hc-card hc-offer hc-stack" },
         h("p", {}, h("strong", {}, o.patient_name), h("br"), range(o.starts_at, o.ends_at), h("br"), CATEGORY[o.required_category]),
         h("p", { class: "hc-muted hc-small" }, `Responda até ${dayTime(o.expires_at)}. Sem resposta, conta como recusa.`),
         h("div", { class: "hc-row" },
@@ -39,10 +46,8 @@
           btn("Recusar", (e) => act(e.target, () => post(`/api/v1/shifts/${o.id}/response`, { accepted: false }).then(render), "Recusa registrada"), "hc-ghost"))));
     }
 
-    const s = d.current;
-    if (s) parts.push(currentShift(s));
-    else parts.push(h("section", { class: "hc-card" }, h("h2", {}, "Nenhum plantão agora"),
-      empty("O check-in abre 30 minutos antes do início do plantão.")));
+    if (!allOffers && d.offers.length > 2) parts.push(h("a", { class: "hc-btn hc-ghost hc-block", href: "#/convites" }, `Ver os outros ${d.offers.length - 2} convites`));
+
 
     parts.push(h("h2", {}, "Próximos plantões"),
       d.upcoming.filter((u) => !s || u.id !== s.id).length ? h("div", { class: "hc-stack" }, d.upcoming.filter((u) => !s || u.id !== s.id).map((u) =>
@@ -52,9 +57,13 @@
   }
 
   function currentShift(s) {
-    const box = h("section", { class: "hc-card hc-stack" },
-      h("h2", {}, s.patient_name), h("p", {}, range(s.starts_at, s.ends_at), " ", chip(s.status)),
-      s.patient_address ? h("p", { class: "hc-muted" }, s.patient_address) : null);
+    const here = s.status === "in_progress";
+    const box = h("section", { class: `hc-card hc-stack ${here ? "hc-presence" : ""}` },
+      here ? h("div", { class: "hc-presence-card" }, h("img", { src: "/static/brand/eca-simbolo.svg", alt: "", class: "hc-presence-sym", "aria-hidden": "true" }),
+        h("strong", {}, "Você está na casa")) : null,
+      h("h2", {}, s.patient_name),
+      h("p", { class: "hc-mono hc-small" }, `${time(s.starts_at)}–${time(s.ends_at)}`, s.check_in_at ? ` · check-in ${time(s.check_in_at)}` : "", here ? "" : " ", here ? "" : chip(s.status)),
+      s.patient_address && !here ? h("p", { class: "hc-muted" }, s.patient_address) : null);
     if (s.status === "confirmed") {
       box.append(btn("Cheguei: fazer check-in", (e) => act(e.target, async () => {
         await post(`/api/v1/shifts/${s.id}/check-in`, await where()); render();
@@ -64,7 +73,7 @@
     // em andamento: tarefas, nota, ocorrência e check-out
     const tasks = s.tasks || [];
     if (tasks.length) {
-      box.append(h("h3", {}, "Tarefas"), ...tasks.map((t) => {
+      box.append(h("h3", {}, "Rotina"), ...tasks.map((t) => {
         const cb = h("input", { type: "checkbox", id: `t${t.id}`, checked: !!t.done_at, disabled: !!t.done_at });
         cb.addEventListener("change", () => act(cb, () => post(`/api/v1/shifts/${s.id}/tasks/${t.id}/done`).then(() => { cb.disabled = true; }), "Tarefa feita"));
         return h("label", { class: "hc-task", for: `t${t.id}` }, cb,
@@ -99,27 +108,56 @@
       btn("Saí: fazer check-out", (e) => {
         const left = tasks.filter((t) => t.required && !t.done_at).length;
         if (left && !window.confirm(`${left} tarefa(s) obrigatória(s) sem marcar. Fazer check-out mesmo assim?`)) return;
-        act(e.target, async () => { await post(`/api/v1/shifts/${s.id}/check-out`, await where()); render(); }, "Check-out registrado. Bom descanso!");
+        act(e.target, async () => { await post(`/api/v1/shifts/${s.id}/check-out`, await where()); finished(s); });
       }, "hc-block"));
     return box;
   }
 
+  // Fim do plantão: a Dona Claudia agradece (momento humano do guia da marca).
+  function finished(s) {
+    clear(view, h("section", { class: "hc-done hc-stack" },
+      h("div", { class: "hc-arch" }, h("img", { src: "/static/brand/claudia-contente.svg", alt: "Dona Claudia, contente" })),
+      h("h1", {}, "Plantão concluído"),
+      h("p", {}, `Obrigada, ${FIRST}. A família de ${s.patient_name} recebe o resumo do dia pelo WhatsApp.`),
+      h("p", { class: "hc-mono hc-small hc-muted" }, `${time(s.starts_at)}–${time(s.ends_at)}`),
+      btn("Voltar para hoje", () => { location.hash = "#/hoje"; render(); }, "hc-ghost hc-block")));
+  }
+
   async function agenda() {
     const from = HC.localDate(new Date());
-    const to = HC.localDate(new Date(Date.now() + 13 * 86400000));
+    const to = HC.localDate(new Date(Date.now() + 6 * 86400000));
     const d = await get(`/api/v1/schedule?from=${from}&to=${to}`);
-    const days = Object.entries(d.days);
-    clear(view, h("h1", {}, "Minha agenda"), h("p", { class: "hc-muted" }, "Próximas duas semanas."),
-      days.length ? h("div", { class: "hc-stack" }, days.map(([day, list]) => h("section", { class: "hc-stack" },
-        h("h2", {}, date(day)), ...list.map((s) => h("div", { class: "hc-card" },
-          h("strong", {}, s.patient_name), h("br"), `${time(s.starts_at)}–${time(s.ends_at)} `, chip(s.status)))))) :
-        empty("Nenhum plantão nas próximas duas semanas."));
+    const all = Object.values(d.days).flat();
+    const hours = Math.round(all.reduce((a, s) => a + (new Date(s.ends_at) - new Date(s.starts_at)), 0) / 36e5);
+    const days = [...Array(7)].map((_, i) => HC.localDate(new Date(Date.now() + i * 86400000)));
+    const wd = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", timeZone: "America/Sao_Paulo" });
+    clear(view, h("h1", {}, "Sua semana"),
+      h("div", { class: "hc-chips" }, h("span", { class: "hc-chip hc-chip-soft" }, `${all.length} ${all.length === 1 ? "plantão" : "plantões"}`),
+        h("span", { class: "hc-chip hc-chip-mist" }, `${hours} horas`)),
+      h("ul", { class: "hc-agenda" }, days.map((day) => {
+        const list = d.days[day] || [];
+        const label = wd.format(new Date(day + "T12:00:00Z")).replace(".", "");
+        if (!list.length) return h("li", {}, h("span", { class: "hc-day" }, label), h("span", { class: "hc-muted" }, "—"), h("span", { class: "hc-off" }, "folga"));
+        return list.map((s) => h("li", {}, h("span", { class: "hc-day" }, label),
+          h("span", {}, s.patient_name, s.status === "offered" ? h("span", {}, " ", chip(s.status)) : ""),
+          h("span", { class: "hc-when" }, `${time(s.starts_at)}–${time(s.ends_at)}`)));
+      })));
+  }
+
+  function profile() {
+    const v = view.dataset;
+    clear(view, h("h1", {}, "Perfil"),
+      h("section", { class: "hc-card" }, h("dl", { class: "hc-dl" },
+        h("dt", {}, "Nome"), h("dd", {}, v.name), h("dt", {}, "Celular"), h("dd", { class: "hc-mono" }, v.phone || "—"),
+        h("dt", {}, "E-mail"), h("dd", {}, v.email || "—"))),
+      h("p", { class: "hc-small hc-muted" }, "Para mudar seus dados ou a chave Pix, fale com a coordenação. Tudo também funciona pelo WhatsApp com a Dona Claudia: mande AJUDA."),
+      h("form", { method: "post", action: "/logout" }, h("button", { class: "hc-btn hc-ghost hc-block", type: "submit" }, "Sair")));
   }
 
   async function statement() {
     const d = await get("/api/v1/my/statement");
     const total = (k) => money(d.totals[k] || 0);
-    clear(view, h("h1", {}, "Extrato"),
+    clear(view, h("h1", {}, "Ganhos"),
       h("div", { class: "hc-grid" },
         h("div", { class: "hc-card" }, h("div", { class: "hc-kpi" }, total("pending")), h("div", { class: "hc-kpi-label" }, "a aprovar")),
         h("div", { class: "hc-card" }, h("div", { class: "hc-kpi" }, total("approved")), h("div", { class: "hc-kpi-label" }, "aprovado, a pagar")),
