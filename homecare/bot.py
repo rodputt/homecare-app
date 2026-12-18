@@ -383,11 +383,15 @@ def _photo(ctx: Ctx, msg: dict, tr: Any) -> None:
 
 
 def _location(ctx: Ctx, lat: float, lng: float) -> None:
+    """Localização enviada pelo WhatsApp: vira a posição ao vivo do cuidador (vale por algumas horas)
+    e, se for logo depois do check-in ou do check-out, também a prova de presença do plantão."""
+    care.update_live_location(ctx.cur, ctx.user["id"], lat, lng, source="whatsapp")
     shift = _in_progress(ctx) or _recent_completed(ctx)
     if shift is None:
-        return ctx.reply("A localização só é registrada no check-in e no check-out.")
-    care.set_location(ctx.cur, shift["id"], lat, lng)
-    ctx.reply("Localização registrada.")
+        return ctx.reply("Recebi sua localização, obrigada! Assim a coordenação sabe que você está por perto "
+                         "quando surgir um plantão. Ela vale por 2 horas.")
+    care.set_location(ctx.cur, shift, lat, lng, ctx.user)
+    ctx.reply("Localização registrada no plantão.")
 
 
 def _extrato(ctx: Ctx) -> None:

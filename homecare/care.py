@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from . import geo
 from .audit import audit
 from .http import ApiError
 from .messages import enqueue, hhmm, notify_staff
@@ -53,7 +54,10 @@ def check_in(cur: Any, shift: dict, actor: dict, *, method: str, lat: float | No
         "check_in_lat = EXCLUDED.check_in_lat, check_in_lng = EXCLUDED.check_in_lng, method = EXCLUDED.method, "
         "adjusted_by = EXCLUDED.adjusted_by, adjust_reason = EXCLUDED.adjust_reason",
         (shift["id"], when, lat, lng, method, actor["id"] if at else None, reason))
-    return transition(cur, shift, "in_progress", actor["id"])
+    dist = _record_distance(cur, shift, "check_in", lat, lng, actor)
+    done = transition(cur, shift, "in_progress", actor["id"])
+    done["distance_m"] = dist
+    return done
 
 
 def check_out(cur: Any, shift: dict, actor: dict, *, method: str, lat: float | None = None,
@@ -76,19 +80,48 @@ def check_out(cur: Any, shift: dict, actor: dict, *, method: str, lat: float | N
     cur.execute("UPDATE attendances SET check_out_at = %s, check_out_lat = %s, check_out_lng = %s, "
                 "adjusted_by = coalesce(%s, adjusted_by), adjust_reason = coalesce(%s, adjust_reason) WHERE shift_id = %s",
                 (when, lat, lng, actor["id"] if at else None, reason, shift["id"]))
+    dist = _record_distance(cur, shift, "check_out", lat, lng, actor)
     done = transition(cur, shift, "completed", actor["id"])
+    done["distance_m"] = dist
     from .payroll import create_pay_item  # fase 3: o plantão realizado vira valor a pagar
     create_pay_item(cur, done)
     return done
 
 
-def set_location(cur: Any, shift_id: int, lat: float, lng: float) -> None:
+def _record_distance(cur: Any, shift: dict, which: str, lat: float | None, lng: float | None,
+                     actor: dict) -> int | None:
+    """Guarda a distância entre o celular e a casa do idoso; a posição também vira a localização ao vivo."""
+    if lat is None or lng is None:
+        return None
+    cur.execute("SELECT lat, lng FROM patients WHERE id = %s", (shift["patient_id"],))
+    p = cur.fetchone()
+    dist = geo.distance_m(lat, lng, p["lat"], p["lng"])
+    cur.execute(f"UPDATE attendances SET {which}_distance_m = %s WHERE shift_id = %s", (dist, shift["id"]))
+    if actor["role"] == "caregiver":
+        update_live_location(cur, actor["id"], lat, lng, source="checkin")
+    return dist
+
+
+def update_live_location(cur: Any, caregiver_id: int, lat: float, lng: float, *, source: str,
+                         accuracy_m: int | None = None) -> None:
+    cur.execute("UPDATE caregivers SET last_lat = %s, last_lng = %s, last_accuracy_m = %s, last_seen_at = now(), "
+                "last_source = %s WHERE user_id = %s", (lat, lng, accuracy_m, source, caregiver_id))
+
+
+def set_location(cur: Any, shift: dict, lat: float, lng: float, actor: dict) -> None:
     """Localização enviada pelo WhatsApp logo depois do check-in ou do check-out."""
-    cur.execute("UPDATE attendances SET check_in_lat = coalesce(check_in_lat, %s), "
-                "check_in_lng = coalesce(check_in_lng, %s) WHERE shift_id = %s AND check_out_at IS NULL",
-                (lat, lng, shift_id))
-    cur.execute("UPDATE attendances SET check_out_lat = %s, check_out_lng = %s WHERE shift_id = %s "
-                "AND check_out_at IS NOT NULL AND check_out_lat IS NULL", (lat, lng, shift_id))
+    sid = shift["id"]
+    cur.execute("SELECT check_in_lat, check_out_at, check_out_lat FROM attendances WHERE shift_id = %s", (sid,))
+    att = cur.fetchone()
+    if att is None:
+        return
+    if att["check_out_at"] is None and att["check_in_lat"] is None:
+        cur.execute("UPDATE attendances SET check_in_lat = %s, check_in_lng = %s WHERE shift_id = %s", (lat, lng, sid))
+        _record_distance(cur, shift, "check_in", lat, lng, actor)
+    elif att["check_out_at"] is not None and att["check_out_lat"] is None:
+        cur.execute("UPDATE attendances SET check_out_lat = %s, check_out_lng = %s WHERE shift_id = %s",
+                    (lat, lng, sid))
+        _record_distance(cur, shift, "check_out", lat, lng, actor)
 
 
 def shift_tasks(cur: Any, shift: dict) -> list[dict]:

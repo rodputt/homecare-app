@@ -338,6 +338,45 @@
   }
 
   // ------------------------------------------------------------------ idosos
+
+  /* Localização: lat/lng que não mudaram não vão no envio (assim um endereço novo é localizado no mapa). */
+  function keepGeo(d, orig) {
+    if ((d.lat ?? null) === (orig.lat ?? null) && (d.lng ?? null) === (orig.lng ?? null)) { delete d.lat; delete d.lng; }
+    return d;
+  }
+  function geoNote(r) {
+    if (r && r.geo_warning) toast(r.geo_warning, "err");
+    else if (r && r.geo_source === "address") toast("Endereço localizado no mapa");
+    return r;
+  }
+  const km = (v) => v == null ? "—" : `${String(v).replace(".", ",")} km`;
+  const STATE_LABEL = { available: "livre agora", on_shift: "em plantão", time_off: "de folga", off_hours: "fora do horário" };
+  const STATE_ST = { available: "confirmed", on_shift: "in_progress", time_off: "offered", off_hours: "off" };
+
+  async function nearbyPanel(pid) {
+    const box = h("section", { class: "hc-card hc-panel" });
+    const sel = h("select", { "aria-label": "Categoria" }, h("option", { value: "" }, "Todas as categorias"),
+      Object.entries(CATEGORY).map(([v, l]) => h("option", { value: v }, l)));
+    const list = h("div", {});
+    async function load() {
+      const d = await get(`/api/v1/patients/${pid}/nearby${sel.value ? `?category=${encodeURIComponent(sel.value)}` : ""}`);
+      if (!d.located) return clear(list, h("p", { class: "hc-muted" }, "Este idoso ainda não tem localização. Preencha o endereço e salve."));
+      if (!d.caregivers.length) return clear(list, h("p", { class: "hc-muted" }, "Nenhum profissional nesta categoria."));
+      clear(list, h("ul", { class: "hc-near" }, d.caregivers.slice(0, 8).map((c) => h("li", {},
+        h("span", {}, h("a", { href: `#/cuidador/${c.caregiver_id}` }, c.name), " ",
+          h("span", { class: "hc-muted hc-small" }, CATEGORY[c.category] || c.category),
+          c.distance_from === "live" ? h("div", { class: "hc-live" }, `ao vivo, há ${c.live_minutes_ago} min (${c.live_source === "whatsapp" ? "WhatsApp" : c.live_source === "checkin" ? "check-in" : "app"})`) :
+            c.has_home ? h("div", { class: "hc-muted hc-small" }, "pelo endereço de casa") : h("div", { class: "hc-muted hc-small" }, "sem endereço no mapa")),
+        chip(STATE_ST[c.state], STATE_LABEL[c.state]),
+        h("span", { class: "hc-dist" }, km(c.distance_km))))),
+        h("p", { class: "hc-small hc-muted" }, `Localização ao vivo vale por ${Math.round(d.max_age_minutes / 60)} h. Sem ela, conta o endereço de casa.`));
+    }
+    sel.addEventListener("change", () => load().catch((e) => toast(e.message, "err")));
+    clear(box, h("div", { class: "hc-row hc-between" }, h("h2", {}, "Profissionais mais perto"), sel), list);
+    await load();
+    return box;
+  }
+
   async function patients() {
     const rows = await get("/api/v1/patients");
     const form = h("form", { class: "hc-form hc-card" },
@@ -368,13 +407,13 @@
       field("Nome", h("input", { name: "name", value: p.name, required: true })),
       field("Nascimento", h("input", { type: "date", name: "birth_date", value: p.birth_date || "" })),
       field("Endereço", h("input", { name: "address", value: p.address || "" })),
-      field("Latitude", h("input", { name: "lat", value: p.lat ?? "", "data-type": "float" })),
-      field("Longitude", h("input", { name: "lng", value: p.lng ?? "", "data-type": "float" })),
+      field("Latitude (automática)", h("input", { name: "lat", value: p.lat ?? "", "data-type": "float" })),
+      field("Longitude (automática)", h("input", { name: "lng", value: p.lng ?? "", "data-type": "float" })),
       field("Nível de cuidado", h("input", { name: "care_level", value: p.care_level || "" })),
       field("Situação", h("select", { name: "status" }, ["active", "paused", "discharged"].map((s) => h("option", { value: s, selected: s === p.status }, { active: "Ativo", paused: "Pausado", discharged: "Alta" }[s])))),
       h("label", { class: "hc-field hc-full" }, h("span", {}, "Observações de cuidado"), h("textarea", { name: "notes" }, p.notes || "")),
       h("button", { class: "hc-btn", type: "submit" }, "Salvar"));
-    edit.addEventListener("submit", (e) => { e.preventDefault(); act(edit.querySelector("button"), () => patch(`/api/v1/patients/${id}`, formData(edit)), "Salvo"); });
+    edit.addEventListener("submit", (e) => { e.preventDefault(); act(edit.querySelector("button"), async () => { geoNote(await patch(`/api/v1/patients/${id}`, keepGeo(formData(edit), p))); patient(id); }, "Salvo"); });
 
     const contactForm = h("form", { class: "hc-form" },
       field("Nome", h("input", { name: "name", required: true })), field("Celular", h("input", { name: "phone" })),
@@ -384,7 +423,8 @@
       h("button", { class: "hc-btn hc-ghost", type: "submit" }, "Adicionar contato"));
     contactForm.addEventListener("submit", (e) => { e.preventDefault(); act(contactForm.querySelector("button"), async () => { await post(`/api/v1/patients/${id}/contacts`, formData(contactForm)); patient(id); }, "Contato adicionado"); });
 
-    clear(view, h("p", {}, h("a", { href: "#/idosos" }, "← Idosos")), h("h1", {}, p.name), edit,
+    const near = await nearbyPanel(id);
+    clear(view, h("p", {}, h("a", { href: "#/idosos" }, "← Idosos")), h("h1", {}, p.name), near, edit,
       h("h2", {}, "Família e contatos"),
       p.contacts.length ? table(["Nome", "Celular", "Parentesco", "Responsável", "Resumo diário"], p.contacts.map((c) =>
         h("tr", {}, h("td", {}, c.name), h("td", {}, c.phone || ""), h("td", {}, c.relation || ""), h("td", {}, c.is_responsible ? "sim" : ""),
@@ -477,8 +517,8 @@
       field("Coren", h("input", { name: "coren", value: c.coren || "" })),
       field("Valor da hora (R$)", h("input", { name: "hourly_rate_cents", value: reais(c.hourly_rate_cents), "data-type": "money" })),
       field("Endereço", h("input", { name: "address", value: c.address || "" })),
-      field("Latitude", h("input", { name: "lat", value: c.lat ?? "", "data-type": "float" })),
-      field("Longitude", h("input", { name: "lng", value: c.lng ?? "", "data-type": "float" })),
+      field("Latitude (automática)", h("input", { name: "lat", value: c.lat ?? "", "data-type": "float" })),
+      field("Longitude (automática)", h("input", { name: "lng", value: c.lng ?? "", "data-type": "float" })),
       field("Máx. horas/semana", h("input", { name: "max_weekly_minutes", value: c.max_weekly_minutes, "data-type": "int" })),
       field("Tipo da chave Pix", h("select", { name: "pix_key_type" }, h("option", { value: "" }, "—"), ["CPF", "CNPJ", "EMAIL", "PHONE", "EVP"].map((t) => h("option", { value: t, selected: t === c.pix_key_type }, t)))),
       field("Chave Pix", h("input", { name: "pix_key", value: c.pix_key || "" })),
@@ -488,7 +528,7 @@
       e.preventDefault();
       const d = formData(edit);
       if (!d.pix_key && !d.pix_key_type) { d.pix_key = null; d.pix_key_type = null; }
-      act(edit.querySelector("button"), () => patch(`/api/v1/caregivers/${id}`, d), "Salvo");
+      act(edit.querySelector("button"), async () => { geoNote(await patch(`/api/v1/caregivers/${id}`, keepGeo(d, c))); caregiver(id); }, "Salvo");
     });
 
     const availBox = h("div", { class: "hc-stack" });

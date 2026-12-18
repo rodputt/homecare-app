@@ -145,7 +145,7 @@ def test_shift_on_whatsapp_end_to_end(api, db, team):
     sid = extra_shift(api, team["pid"], timedelta(minutes=10))
     assert api.post(f"/shifts/{sid}/assign", {"caregiver_id": team["ana"], "confirmed": True}).status_code == 200
     assert "Check-in às" in sim(api, ANA, text="cheguei")[0]
-    assert sim(api, ANA, lat=-23.56, lng=-46.69) == ["Localização registrada."]
+    assert sim(api, ANA, lat=-23.56, lng=-46.69) == ["Localização registrada no plantão."]
     assert "Pode escrever" in sim(api, ANA, text="Nota")[0]
     assert "Nota registrada" in sim(api, ANA, text="Almoçou bem e tomou os remédios")[0]
     replies = sim(api, ANA, text="Ocorrência URGENTE: tropeçou, sem ferimentos")
