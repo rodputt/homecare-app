@@ -100,12 +100,14 @@ def apply_address(out: dict) -> str | None:
     """Preenche lat/lng/geo_source num cadastro que está sendo salvo. Devolve um aviso, se houver.
 
     lat/lng digitados ganham do endereço. Endereço novo sem lat/lng: tenta achar no mapa."""
-    if "lat" in out or "lng" in out:
+    if out.get("lat") is not None or out.get("lng") is not None:
         if (out.get("lat") is None) != (out.get("lng") is None):
             from .http import ApiError
             raise ApiError(422, "dados inválidos", fields={"lat": "informe latitude e longitude juntas"})
-        out["geo_source"] = "manual" if out.get("lat") is not None else None
+        out["geo_source"] = "manual"
         return None
+    for k in ("lat", "lng"):  # campos vazios não apagam a coordenada que já existe
+        out.pop(k, None)
     if not out.get("address"):
         return None
     if not enabled():

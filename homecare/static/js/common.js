@@ -31,6 +31,7 @@ const HC = (() => {
   const post = (url, body) => api("POST", url, body);
   const patch = (url, body) => api("PATCH", url, body);
   const put = (url, body) => api("PUT", url, body);
+  const del = (url, body) => api("DELETE", url, body || {});
 
   /* h("div", {class: "x", onclick: fn}, "texto", outroElemento) */
   function h(tag, attrs, ...children) {
@@ -120,6 +121,6 @@ const HC = (() => {
     f.submit();
   }
 
-  return { api, get, post, patch, put, h, clear, toast, act, time, day, date, dayTime, range, money, localDate,
+  return { api, get, post, patch, put, del, h, clear, toast, act, time, day, date, dayTime, range, money, localDate,
            STATUS, CATEGORY, WEEKDAYS, chip, field, formData, logout, TZ };
 })();

@@ -1,38 +1,42 @@
 /* ==========================================================================
    Eça: a folha de estilo única do app (skill visual-identity).
    Marca aprovada em 18/12/2026 (guia Eca-Identidade-Visual-Vs02); os valores ficam em tokens.json.
-   Regras: cores só pelos tokens --hc-*; texto com contraste 4.5:1; Onest e Geist Mono (horários);
+   Regras: cores só pelos tokens --hc-*; texto com contraste 4.5:1; Geist e Geist Mono (números e horários);
+   preto e branco predominam, azul (--hc-accent) só em detalhes; sem sombras coloridas nem fundos coloridos;
    componentes novos entram aqui, nunca numa página só.
    ========================================================================== */
 
 :root {
-  --hc-ground: #F5F7FA;
+  --hc-ground: #FAFAFA;
   --hc-surface: #FFFFFF;
-  --hc-text: #0E1A2B;
-  --hc-muted: #556072;
-  --hc-line: #E3E8EF;
-  --hc-primary: #1F4FC8;
-  --hc-primary-soft: #EEF3FF;
-  --hc-deep: #0B2A5B;
-  --hc-ok: #145C3D;
-  --hc-ok-soft: #E3F4EC;
-  --hc-presence: #8A3A1C;
-  --hc-presence-soft: #FCEDE6;
-  --hc-light: #E9896A;
-  --hc-alert: #A3271A;
-  --hc-alert-soft: #FCE4E1;
-  --hc-warn: #7A4B00;
-  --hc-warn-soft: #FDF0D5;
-  --hc-info: #1E3F9E;
-  --hc-info-soft: #EEF3FF;
+  --hc-text: #0A0A0A;
+  --hc-muted: #5E5E5E;
+  --hc-line: #E6E6E6;
+  --hc-primary: #0A0A0A;
+  --hc-primary-soft: #F2F2F2;
+  --hc-deep: #0A0A0A;
+  --hc-accent: #1F4FC8;
+  --hc-accent-soft: #F3F6FD;
+  --hc-ok: #166534;
+  --hc-ok-soft: #F4F4F4;
+  --hc-presence: #1F4FC8;
+  --hc-presence-soft: #F3F6FD;
+  --hc-light: #1F4FC8;
+  --hc-alert: #B42318;
+  --hc-alert-soft: #FEF3F2;
+  --hc-warn: #8A5A00;
+  --hc-warn-soft: #F4F4F4;
+  --hc-info: #1F4FC8;
+  --hc-info-soft: #F3F6FD;
+  --hc-gray: #A3A3A3;
 
-  --hc-font: "Onest", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --hc-font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --hc-mono: "Geist Mono", ui-monospace, monospace;
   --hc-step--1: 0.85rem;
   --hc-step-0: 1rem;
   --hc-step-1: 1.2rem;
   --hc-step-2: 1.5rem;
-  --hc-radius: 10px;
+  --hc-radius: 6px;
   --hc-radius-pill: 999px;
   --hc-space-1: 4px;
   --hc-space-2: 8px;
@@ -41,7 +45,7 @@
   --hc-space-5: 24px;
   --hc-space-6: 32px;
   --hc-max: 1280px;
-  --hc-shadow: 0 1px 2px rgba(14, 26, 43, .08), 0 4px 16px rgba(14, 26, 43, .06);
+  --hc-shadow: 0 1px 2px rgba(10, 10, 10, .04);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -161,7 +165,7 @@ body.hc {
 .hc-shift.st-in_progress, .hc-shift.st-completed { background: var(--hc-info-soft); border-color: var(--hc-info); }
 
 /* ---------- Painel lateral (detalhe do plantão) ---------- */
-.hc-drawer-bg { position: fixed; inset: 0; background: rgba(14, 26, 43, .45); z-index: 30; }
+.hc-drawer-bg { position: fixed; inset: 0; background: rgba(10, 10, 10, .4); z-index: 30; }
 .hc-drawer {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); overflow-y: auto; z-index: 40;
   background: var(--hc-ground); padding: var(--hc-space-5); box-shadow: var(--hc-shadow);
@@ -293,3 +297,123 @@ body.hc {
 .hc-arch { background: var(--hc-presence-soft); border-radius: 999px 999px var(--hc-radius) var(--hc-radius); padding: var(--hc-space-5) var(--hc-space-4) var(--hc-space-4); }
 .hc-tasklist .hc-task { justify-content: space-between; }
 .hc-tabbar a { font-size: var(--hc-step--1); }
+
+/* ==========================================================================
+   Revisão sóbria (18/12/2026): preto e branco, azul só como detalhe, nada de fundo colorido.
+   Status viram uma bolinha colorida pequena ao lado de texto preto.
+   ========================================================================== */
+body.hc { font-size: 15px; letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
+.hc a { color: var(--hc-accent); text-underline-offset: 2px; }
+.hc h1 { font-size: 1.6rem; font-weight: 600; letter-spacing: -0.025em; }
+.hc h2 { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.015em; }
+.hc h3 { font-weight: 600; }
+.hc :focus-visible { outline: 2px solid var(--hc-accent); }
+
+.hc-header { background: var(--hc-surface); color: var(--hc-text); border-bottom: 1px solid var(--hc-line); padding: 0 var(--hc-space-5); min-height: 60px; }
+.hc-brandname img { height: 24px; }
+.hc-header nav { gap: 0; align-self: stretch; }
+.hc-header nav a { color: var(--hc-muted); border-radius: 0; padding: 19px var(--hc-space-3) 17px; border-bottom: 2px solid transparent; font-weight: 500; }
+.hc-header nav a:hover { color: var(--hc-text); }
+.hc-header nav a[aria-current="page"] { background: transparent; color: var(--hc-text); border-bottom-color: var(--hc-text); }
+.hc-header .hc-who, .hc-header .hc-who a, .hc-header .hc-linkbtn { color: var(--hc-muted); }
+
+.hc-card { box-shadow: none; border-radius: 8px; }
+.hc-card.hc-alert { background: var(--hc-surface); border-color: var(--hc-line); box-shadow: inset 3px 0 0 var(--hc-alert); }
+.hc-card.hc-highlight, .hc-card.hc-warnbox { background: var(--hc-surface); border-color: var(--hc-text); }
+.hc-kpi { font-size: 2rem; font-weight: 500; letter-spacing: -0.03em; }
+
+.hc .hc-btn { border-radius: 6px; background: var(--hc-text); border-color: var(--hc-text); color: var(--hc-surface); font-weight: 500; min-height: 40px; }
+.hc .hc-btn:hover { background: var(--hc-muted); border-color: var(--hc-muted); }
+.hc .hc-btn.hc-ghost { background: var(--hc-surface); color: var(--hc-text); border-color: var(--hc-line); }
+.hc .hc-btn.hc-ghost:hover { border-color: var(--hc-text); background: var(--hc-surface); }
+.hc .hc-btn.hc-danger { background: var(--hc-surface); color: var(--hc-alert); border-color: var(--hc-alert); }
+.hc .hc-btn.hc-sm { min-height: 30px; }
+.hc input, .hc select, .hc textarea { border-color: var(--hc-line); border-radius: 6px; }
+.hc input:hover, .hc select:hover, .hc textarea:hover { border-color: var(--hc-muted); }
+.hc input[type="checkbox"], .hc input[type="radio"] { accent-color: var(--hc-text); }
+
+.hc-msg, .hc-msg.hc-ok, .hc-msg.hc-err, .hc-msg.hc-warn { background: var(--hc-surface); border-color: var(--hc-line); }
+.hc-msg.hc-err { box-shadow: inset 3px 0 0 var(--hc-alert); }
+.hc-msg.hc-warn { box-shadow: inset 3px 0 0 var(--hc-warn); }
+.hc-msg.hc-ok { box-shadow: inset 3px 0 0 var(--hc-ok); }
+.hc-toast { background: var(--hc-text); color: var(--hc-surface); border-color: var(--hc-text); box-shadow: none; }
+.hc-msg.hc-toast { background: var(--hc-text); color: var(--hc-surface); box-shadow: none; }
+
+/* chips: texto preto, bolinha de cor */
+.hc-chip, .hc-chip.hc-chip-soft, .hc-chip.hc-chip-mist,
+.hc-chip.st-open, .hc-chip.st-no_show, .hc-chip.urg-critical, .hc-chip.urg-high, .hc-chip.st-failed, .hc-chip.st-disputed,
+.hc-chip.st-offered, .hc-chip.urg-medium, .hc-chip.st-pending, .hc-chip.st-unknown, .hc-chip.st-processing,
+.hc-chip.st-confirmed, .hc-chip.st-approved, .hc-chip.st-done, .hc-chip.st-paid, .hc-chip.st-active, .hc-chip.st-simulated, .hc-chip.st-sent,
+.hc-chip.st-in_progress, .hc-chip.st-completed, .hc-chip.st-invited, .hc-chip.urg-low {
+  background: var(--hc-surface); color: var(--hc-text); border: 1px solid var(--hc-line); border-radius: 4px;
+  font-weight: 500; padding: 1px 8px; white-space: nowrap;
+}
+.hc-chip::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: 2px; background: var(--dot, var(--hc-gray)); }
+.hc-chip.hc-chip-mist::before, .hc-chip.hc-chip-soft::before { display: none; }
+.st-open, .st-no_show, .urg-critical, .urg-high, .st-failed, .st-disputed { --dot: var(--hc-alert); }
+.st-offered, .urg-medium, .st-pending, .st-unknown, .st-processing { --dot: var(--hc-warn); }
+.st-confirmed, .st-approved, .st-done, .st-paid, .st-active, .st-simulated, .st-sent { --dot: var(--hc-ok); }
+.st-in_progress, .st-invited, .urg-low { --dot: var(--hc-accent); }
+.st-completed { --dot: var(--hc-text); }
+
+.hc-tablewrap { border-radius: 8px; }
+.hc-table th { font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.hc-table tr:last-child td { border-bottom: 0; }
+
+/* agenda: cartão branco com filete à esquerda */
+.hc-shift, .hc-shift.st-open, .hc-shift.st-no_show, .hc-shift.st-offered, .hc-shift.st-confirmed,
+.hc-shift.st-approved, .hc-shift.st-paid, .hc-shift.st-in_progress, .hc-shift.st-completed {
+  background: var(--hc-surface); border: 1px solid var(--hc-line); border-radius: 4px;
+  box-shadow: inset 3px 0 0 var(--dot, var(--hc-gray));
+}
+.hc-shift.st-open { border-color: var(--hc-alert); }
+
+.hc-drawer { background: var(--hc-surface); border-left: 1px solid var(--hc-line); }
+.hc-chat { background: var(--hc-ground); border: 1px solid var(--hc-line); }
+.hc-bubble.hc-me { background: var(--hc-text); color: var(--hc-surface); border-color: var(--hc-text); }
+
+/* gráficos: preto = coberto, cinza = aguardando, azul = buraco (o que pede ação) */
+.seg-ok { background: var(--hc-text); }
+.seg-warn { background: var(--hc-gray); }
+.seg-alert { background: var(--hc-accent); }
+.seg-info { background: var(--hc-accent); }
+.seg-muted { background: var(--hc-line); }
+.hc-meter-fill.seg-alert { background: var(--hc-alert); }
+.hc-bar { height: 8px; }
+.hc-bar-seg:first-child, .hc-bar-seg:last-child, .hc-bar-seg:only-child { border-radius: 2px; }
+.hc-meter { height: 6px; background: var(--hc-primary-soft); }
+.hc-swatch { border-radius: 2px; width: 10px; height: 10px; }
+.hc-todo-dot { width: 6px; height: 6px; background: var(--hc-gray); }
+.hc-todo-alert .hc-todo-dot { background: var(--hc-alert); }
+.hc-todo-warn .hc-todo-dot { background: var(--hc-accent); }
+.hc-steps li { background: var(--hc-surface); }
+.hc-steps li.hc-step-now { background: var(--hc-surface); border-color: var(--hc-text); box-shadow: inset 0 0 0 1px var(--hc-text); }
+
+/* app e família */
+.hc-presence, .hc-card.hc-presence { background: var(--hc-surface); border-color: var(--hc-line); box-shadow: inset 3px 0 0 var(--hc-accent); }
+.hc-presence-card strong { color: var(--hc-accent); font-weight: 600; }
+.hc-presence-sym { width: 22px; height: 22px; }
+.hc-offer, .hc-card.hc-offer { background: var(--hc-surface); border-color: var(--hc-text); }
+.hc-arch { background: transparent; border-radius: 0; padding: 0; }
+.hc-done img { display: none; }
+.hc-tabbar { border-top-color: var(--hc-line); }
+.hc-tabbar a { font-weight: 500; }
+.hc-tabbar a[aria-current="page"] { color: var(--hc-text); box-shadow: inset 0 2px 0 var(--hc-text); }
+.hc-agenda .hc-when { color: var(--hc-text); }
+.hc-app h1, .hc-family-title { font-weight: 600; letter-spacing: -0.03em; }
+.hc details > summary { color: var(--hc-text); }
+.hc-eyebrow { letter-spacing: .08em; }
+
+/* localização */
+.hc-near { list-style: none; margin: 0; padding: 0; }
+.hc-near li { display: grid; grid-template-columns: 1fr auto auto; gap: var(--hc-space-3); align-items: center; padding: var(--hc-space-2) 0; border-top: 1px solid var(--hc-line); }
+.hc-near li:first-child { border-top: 0; }
+.hc-near .hc-dist { font-family: var(--hc-mono); font-variant-numeric: tabular-nums; text-align: right; min-width: 5.5rem; }
+.hc-live { color: var(--hc-accent); font-size: var(--hc-step--1); }
+.hc-live::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--hc-accent); margin-right: 5px; vertical-align: 1px; }
+.hc-switch { display: flex; gap: var(--hc-space-3); align-items: flex-start; }
+.hc .hc-tabbar a { color: var(--hc-muted); }
+.hc .hc-tabbar a[aria-current="page"] { color: var(--hc-text); }
+.hc .hc-near a, .hc .hc-table td a { color: var(--hc-text); text-decoration: none; font-weight: 500; }
+.hc .hc-near a:hover, .hc .hc-table td a:hover { text-decoration: underline; }
+.hc .hc-panel select { width: auto; min-width: 14rem; }

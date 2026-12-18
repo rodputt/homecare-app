@@ -1,7 +1,7 @@
 /* App do cuidador (celular): hoje, convocações, agenda e extrato. Tudo também funciona pelo WhatsApp. */
 "use strict";
 (() => {
-  const { h, clear, get, post, act, toast, chip, field, time, dayTime, range, money, date, STATUS, CATEGORY } = HC;
+  const { h, clear, get, post, del, act, toast, chip, field, time, dayTime, range, money, date, STATUS, CATEGORY } = HC;
   const view = document.getElementById("view");
   const btn = (label, onclick, cls = "") => h("button", { class: `hc-btn ${cls}`, type: "button", onclick }, label);
   const empty = (t) => h("p", { class: "hc-muted" }, t);
@@ -26,6 +26,51 @@
       navigator.geolocation.getCurrentPosition((p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
         () => resolve({}), { timeout: 8000, maximumAge: 60000 });
     });
+  }
+
+
+  /* Localização ao vivo (opcional): com o app aberto, manda a posição no máximo a cada 5 minutos
+     ou quando a pessoa anda mais de 300 m. Desligar apaga a posição no servidor. */
+  let watchId = null, lastSent = null;
+  function farEnough(a, b) {
+    if (!b) return true;
+    const dy = (a.lat - b.lat) * 111000, dx = (a.lng - b.lng) * 111000 * Math.cos(a.lat * Math.PI / 180);
+    return Math.hypot(dx, dy) > 300 || Date.now() - b.at > 5 * 60 * 1000;
+  }
+  function startWatch() {
+    if (watchId !== null || !navigator.geolocation) return;
+    watchId = navigator.geolocation.watchPosition((p) => {
+      const here = { lat: p.coords.latitude, lng: p.coords.longitude, at: Date.now() };
+      if (!farEnough(here, lastSent)) return;
+      lastSent = here;
+      post("/api/v1/my/location", { lat: here.lat, lng: here.lng, accuracy: Math.round(p.coords.accuracy || 0) }).catch(() => {});
+    }, () => {}, { enableHighAccuracy: false, maximumAge: 60000, timeout: 20000 });
+  }
+  function stopWatch() {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = null; lastSent = null;
+  }
+  get("/api/v1/my/location").then((d) => { if (d.share_location) startWatch(); }).catch(() => {});
+
+  async function locationCard() {
+    const d = await get("/api/v1/my/location");
+    const box = h("section", { class: "hc-card hc-stack" });
+    const draw = (st) => clear(box,
+      h("div", {},
+        h("h2", {}, "Compartilhar minha localização"),
+        h("p", { class: "hc-small hc-muted" }, "Com isso a coordenação vê que você está perto quando surge um plantão de última hora. ",
+          "Só enquanto o app está aberto, e a posição some depois de 2 horas. Desligue quando quiser."),
+        st.share_location ? h("p", { class: "hc-live" }, st.fresh ? "Ligado" : "Ligado, aguardando a posição do celular") : h("p", { class: "hc-small hc-muted" }, "Desligado")),
+      st.share_location
+        ? btn("Desligar", (e) => act(e.target, async () => { stopWatch(); draw(await del("/api/v1/my/location")); }, "Localização desligada"), "hc-ghost hc-block")
+        : btn("Ligar", (e) => act(e.target, async () => {
+            const pos = await where();
+            if (pos.lat == null) throw new Error("O celular não liberou a localização. Permita nas configurações do navegador.");
+            const r = await post("/api/v1/my/location", pos);
+            lastSent = { ...pos, at: Date.now() }; startWatch(); draw(r);
+          }, "Localização ligada"), "hc-block"));
+    draw(d);
+    return box;
   }
 
   async function today(allOffers) {
@@ -66,7 +111,9 @@
       s.patient_address && !here ? h("p", { class: "hc-muted" }, s.patient_address) : null);
     if (s.status === "confirmed") {
       box.append(btn("Cheguei: fazer check-in", (e) => act(e.target, async () => {
-        await post(`/api/v1/shifts/${s.id}/check-in`, await where()); render();
+        const r = await post(`/api/v1/shifts/${s.id}/check-in`, await where());
+        if (r.distance_m != null && r.distance_m > 300) toast(`Check-in feito, mas o celular está a ${(r.distance_m / 1000).toFixed(1).replace(".", ",")} km da casa. Avise a coordenação se for um engano.`, "err");
+        render();
       }, "Check-in registrado"), "hc-block"));
       return box;
     }
@@ -144,9 +191,10 @@
       })));
   }
 
-  function profile() {
+  async function profile() {
     const v = view.dataset;
-    clear(view, h("h1", {}, "Perfil"),
+    const loc = await locationCard();
+    clear(view, h("h1", {}, "Perfil"), loc,
       h("section", { class: "hc-card" }, h("dl", { class: "hc-dl" },
         h("dt", {}, "Nome"), h("dd", {}, v.name), h("dt", {}, "Celular"), h("dd", { class: "hc-mono" }, v.phone || "—"),
         h("dt", {}, "E-mail"), h("dd", {}, v.email || "—"))),
