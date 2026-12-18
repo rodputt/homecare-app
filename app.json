@@ -1,0 +1,17 @@
+{
+  "name": "homecare-app",
+  "description": "Central de operação para home care: agenda de idosos e escala de cuidadores.",
+  "buildpacks": [{ "url": "heroku/python" }],
+  "formation": {
+    "web": { "quantity": 1, "size": "basic" },
+    "worker": { "quantity": 1, "size": "basic" }
+  },
+  "addons": ["heroku-postgresql:essential-0"],
+  "env": {
+    "SECRET_KEY": { "description": "Assina os cookies de sessão. Mesmo valor em todos os dynos.", "generator": "secret" },
+    "BASE_URL": { "description": "URL https pública do app.", "required": true },
+    "ADMIN_EMAILS": { "description": "E-mails que viram admin no primeiro login Google.", "required": true },
+    "GOOGLE_OAUTH_CLIENT_ID": { "description": "Cliente OAuth do Google (skill google-login).", "required": true },
+    "GOOGLE_OAUTH_CLIENT_SECRET": { "description": "Segredo do cliente OAuth do Google.", "required": true }
+  }
+}
