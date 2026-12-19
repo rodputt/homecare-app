@@ -66,6 +66,7 @@ def run_once(horizon_days: int | None = None, tr=None) -> dict:
             stats["gap_alerts"] += jobs.gap_alerts(cur, agency_id, tz, now)
             stats["summaries"] += jobs.family_summaries(cur, agency_id, tz, now)
             stats["agencies"] += 1
+        cur.execute("DELETE FROM wa_chat WHERE created_at < now() - interval '30 days'")  # memória da Dona Claudia
     tr = tr or transport()
     stats["inbox"] = process_inbox(tr)
     stats["outbox"] = dispatch_outbox(tr)

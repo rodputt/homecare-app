@@ -82,6 +82,7 @@ def normalize(m: dict) -> dict | None:
             return None
     elif kind in ("audio", "video", "document", "sticker"):
         out["media_id"] = m.get(kind, {}).get("id")
+        out["mime"] = str(m.get(kind, {}).get("mime_type", ""))[:100]
     else:
         return None
     return out
@@ -211,6 +212,15 @@ class MetaTransport:
             raise ValueError("arquivo grande demais")
         return data
 
+    def typing(self, message_id: str) -> None:
+        """Marca a mensagem como lida e mostra "digitando..." (some ao responder ou em 25 s). Melhor esforço."""
+        try:
+            _api("POST", self.base + "/messages", headers=self.headers, json={
+                "messaging_product": "whatsapp", "status": "read", "message_id": message_id,
+                "typing_indicator": {"type": "text"}})
+        except Exception as exc:  # noqa: BLE001 - sem indicador a conversa segue igual
+            log.info("indicador de digitando falhou: %s", exc)
+
     def send_template(self, to: str, name: str, params: list[str], buttons: list[str]) -> str:
         components: list[dict] = []
         if params:
@@ -243,6 +253,9 @@ class SimulatedTransport:
 
     def download_media(self, media_id: str, max_bytes: int = 5 * 1024 * 1024) -> bytes:
         raise RuntimeError("modo simulado: sem download de mídia")
+
+    def typing(self, message_id: str) -> None:
+        return None
 
 
 def transport() -> MetaTransport | SimulatedTransport:

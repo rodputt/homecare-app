@@ -99,6 +99,14 @@
     "DEMO_MODE": {
       "description": "1 mostra as contas de teste (@homecare.test) na tela de entrada. Desligue com dados reais.",
       "value": "0"
+    },
+    "ANTHROPIC_API_KEY": {
+      "description": "Liga a Dona Claudia com IA (Claude): entende texto livre e áudio e escolhe as ações. Vazio = só menu.",
+      "required": false
+    },
+    "OPENAI_API_KEY": {
+      "description": "Transcrição dos áudios do WhatsApp (gpt-transcribe). Alternativa: ELEVENLABS_API_KEY.",
+      "required": false
     }
   }
 }
