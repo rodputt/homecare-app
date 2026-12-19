@@ -1,9 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Entrar · Eça{% endblock %}
 {% block body %}
-<main class="hc-narrow hc-stack">
+<main class="hc-narrow hc-onboard">
   <img class="hc-logo-hero" src="{{ url_for('static', filename='brand/eca-logo.svg') }}" alt="Eça">
-  <p class="hc-tagline">A casa continua sua.</p>
+
+  <h1 id="code-title">A casa continua sua.</h1>
+  <p id="code-lead">Entre com o celular ou o e-mail cadastrado. A Dona Claudia manda um código de 6 dígitos pelo WhatsApp.</p>
+
   {% if excluida %}
   <div class="hc-msg hc-ok" role="status">Sua conta foi excluída. Seu celular e seu e-mail saíram do cadastro.</div>
   {% endif %}
@@ -16,42 +19,37 @@
   </div>
   {% endif %}
 
-  {% if google and not nativo %}
-  <section class="hc-card hc-stack">
-    <h2>Equipe da empresa</h2>
-    <a class="hc-btn hc-block" href="{{ url_for('google_login.start') }}">Entrar com Google</a>
-  </section>
-  {% endif %}
-
-  <section class="hc-card hc-stack" id="code-box">
-    <h2>Cuidadores e famílias</h2>
-    <p class="hc-muted">A Dona Claudia manda um código de 6 dígitos para o seu WhatsApp ou e-mail cadastrado.</p>
-    <form id="code-request" class="hc-stack">
+  <div id="code-box">
+    <form id="code-request">
       <label class="hc-field"><span>Celular com DDD ou e-mail</span>
         <input name="destination" autocomplete="username" required placeholder="(11) 98888-7777"></label>
       <button class="hc-btn hc-block" type="submit">Receber código</button>
     </form>
-    <form id="code-verify" class="hc-stack" hidden>
-      <p id="code-sent" class="hc-muted"></p>
-      <label class="hc-field"><span>Código</span>
+    <form id="code-verify" hidden>
+      <label class="hc-field"><span>Código de 6 dígitos</span>
         <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
       <button class="hc-btn hc-block" type="submit">Entrar</button>
-      <button class="hc-linkbtn" type="button" id="code-back">Usar outro contato</button>
+      <p><button class="hc-linkbtn" type="button" id="code-back">Usar outro celular ou e-mail</button></p>
     </form>
-  </section>
+  </div>
+
+  {% if google and not nativo %}
+  <p class="hc-or">ou</p>
+  <a class="hc-btn hc-ghost hc-block" href="{{ url_for('google_login.start') }}">Entrar com Google (equipe da empresa)</a>
+  {% endif %}
+
+  <p class="hc-legal">Para maiores de 18 anos. Ao entrar você concorda com os <a href="/termos">termos de uso</a> e a <a href="/privacidade">política de privacidade</a>.</p>
 
   {% if demo and not nativo %}
-  <section class="hc-card hc-stack" id="demo-box">
-    <h2>Contas de teste</h2>
-    <p class="hc-muted">Modo demonstração: entre com um clique em qualquer conta de teste.</p>
-    <div id="demo-list" class="hc-stack"></div>
-  </section>
+  <details id="demo-box" open>
+    <summary>Contas de teste: entrar com um clique</summary>
+    <ul id="demo-list" class="hc-rows"></ul>
+  </details>
   {% endif %}
-  <p class="hc-small hc-muted">Ao entrar você concorda com os <a href="/termos">termos de uso</a> e a <a href="/privacidade">política de privacidade</a>. Para maiores de 18 anos.</p>
 
   {% if nativo %}
   <details class="hc-review" id="review-box">
-    <summary class="hc-small hc-muted">Entrada para a revisão da loja</summary>
+    <summary>Entrada para a revisão da loja</summary>
     <form id="review-form" class="hc-stack">
       <label class="hc-field"><span>Código de revisão</span>
         <input name="code" autocomplete="off" autocapitalize="characters" required></label>

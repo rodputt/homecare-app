@@ -24,7 +24,7 @@ def test_pages_redirect_by_role(app, api, db, agency):
     assert anon.get("/").location.endswith("/entrar")
     assert anon.get("/painel").location.endswith("/entrar")
     r = anon.get("/entrar")
-    assert r.status_code == 200 and "Cuidadores e famílias" in r.get_data(as_text=True)
+    assert r.status_code == 200 and "Receber código" in r.get_data(as_text=True)
     assert "script-src 'self'" in r.headers["Content-Security-Policy"]
     assert api.c.get("/").location.endswith("/painel")
     assert api.c.get("/app").location.endswith("/painel")

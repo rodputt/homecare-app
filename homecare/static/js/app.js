@@ -86,12 +86,12 @@
       parts.push(h("section", { class: "hc-card hc-offer hc-stack" },
         h("p", {}, h("strong", {}, o.patient_name), h("br"), range(o.starts_at, o.ends_at), h("br"), CATEGORY[o.required_category]),
         h("p", { class: "hc-muted hc-small" }, `Responda até ${dayTime(o.expires_at)}. Sem resposta, conta como recusa.`),
-        h("div", { class: "hc-row" },
+        h("div", { class: "hc-decide" },
           btn("Aceitar", (e) => act(e.target, () => post(`/api/v1/shifts/${o.id}/response`, { accepted: true }).then(render), "Plantão confirmado")),
           btn("Recusar", (e) => act(e.target, () => post(`/api/v1/shifts/${o.id}/response`, { accepted: false }).then(render), "Recusa registrada"), "hc-ghost"))));
     }
 
-    if (!allOffers && d.offers.length > 2) parts.push(h("a", { class: "hc-btn hc-ghost hc-block", href: "#/convites" }, `Ver os outros ${d.offers.length - 2} convites`));
+    if (!allOffers && d.offers.length > 2) parts.push(h("a", { class: "hc-btn hc-ghost hc-block", href: "#/convites" }, d.offers.length === 3 ? "Ver o outro convite" : `Ver os outros ${d.offers.length - 2} convites`));
 
 
     parts.push(h("h2", {}, "Próximos plantões"),
@@ -200,8 +200,11 @@
         h("dt", {}, "Nome"), h("dd", {}, v.name), h("dt", {}, "Celular"), h("dd", { class: "hc-mono" }, v.phone || "—"),
         h("dt", {}, "E-mail"), h("dd", {}, v.email || "—"))),
       h("p", { class: "hc-small hc-muted" }, "Para mudar seus dados ou a chave Pix, fale com a coordenação. Tudo também funciona pelo WhatsApp com a Dona Claudia: mande AJUDA."),
-      h("a", { class: "hc-btn hc-ghost hc-block", href: "/conta" }, "Minha conta"),
-      h("p", { class: "hc-small hc-muted" }, h("a", { href: "/privacidade" }, "Privacidade"), " · ", h("a", { href: "/termos" }, "Termos"), " · ", h("a", { href: "/suporte" }, "Suporte")),
+      h("ul", { class: "hc-rows" },
+        h("li", {}, h("a", { class: "hc-rowlink", href: "/conta" }, h("span", {}, "Minha conta", h("small", {}, "Excluir a conta e seus dados")))),
+        h("li", {}, h("a", { class: "hc-rowlink", href: "/suporte" }, "Suporte")),
+        h("li", {}, h("a", { class: "hc-rowlink", href: "/privacidade" }, "Privacidade")),
+        h("li", {}, h("a", { class: "hc-rowlink", href: "/termos" }, "Termos de uso"))),
       h("form", { method: "post", action: "/logout" }, h("button", { class: "hc-btn hc-ghost hc-block", type: "submit" }, "Sair")));
   }
 
