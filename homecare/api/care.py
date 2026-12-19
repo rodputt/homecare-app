@@ -125,11 +125,17 @@ def task_done(sid: int, tid: int):
         return jsonify(to_json(care.shift_tasks(cur, shift)))
 
 
+NOTE_MAX_BYTES = 11 * 1024 * 1024
+
+
 @api.post("/shifts/<int:sid>/notes")
 @require_role(*STAFF, "caregiver")
 def add_note(sid: int):
     me_ = current()
     if request.mimetype == "multipart/form-data":
+        # Foto de celular passa fácil do limite geral de 1 MB (create_app). Aqui vale o limite das fotos
+        # (S3_MAX_BYTES, 10 MB), com folga para o resto do formulário.
+        request.max_content_length = NOTE_MAX_BYTES
         text = (request.form.get("body") or "").strip()[:2000] or None
         upload = request.files.get("photo")
         key = None

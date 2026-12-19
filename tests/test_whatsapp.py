@@ -200,17 +200,26 @@ def test_caregiver_app_flow(api, db, team):
                    content_type="multipart/form-data", headers={"Origin": "http://localhost"})
     assert r.status_code == 201 and r.json["has_photo"]
     assert api.c.get(f"/api/v1/notes/{r.json['id']}/photo").status_code == 302
+    # foto do tamanho que um celular tira (mais de 1 MB) passa; acima do limite, recusa com explicação
+    for side, status in ((1000, 201), (2200, 413)):
+        photo = _png(side)
+        assert len(photo.getvalue()) > 2_000_000
+        r = api.c.post(f"/api/v1/shifts/{sid}/notes", data={"photo": (photo, "x.png")},
+                       content_type="multipart/form-data", headers={"Origin": "http://localhost"})
+        assert r.status_code == status, r.json
+    assert "10 MB" in r.json["error"]
     assert api.post(f"/shifts/{sid}/check-out").json["status"] == "completed"
     # check-in com horário só pela coordenação
     assert api.post(f"/shifts/{sid}/check-in", {"at": now().isoformat(), "reason": "x"}).status_code in (403, 409)
 
 
-def _png():
+def _png(side=8):
     import io
+    import os
 
     from PIL import Image
     buf = io.BytesIO()
-    Image.new("RGB", (8, 8), "white").save(buf, "PNG")
+    Image.frombytes("RGB", (side, side), os.urandom(side * side * 3)).save(buf, "PNG")  # ruído não comprime
     buf.seek(0)
     return buf
 

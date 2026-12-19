@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eça</string>
+    <string name="offline">Não foi possível falar com a Eça. Confira sua conexão e tente de novo.</string>
+    <string name="retry">Tentar de novo</string>
+    <string name="channel_shift">Plantão em andamento</string>
+    <string name="shift_title">Plantão em andamento</string>
+    <string name="shift_text">A Eça envia sua localização à coordenação até o check-out.</string>
+    <string name="tab_today">Hoje</string>
+    <string name="tab_agenda">Agenda</string>
+    <string name="tab_earnings">Ganhos</string>
+    <string name="tab_profile">Perfil</string>
+    <string name="tab_account">Conta</string>
+    <string name="location_off">Localização desligada para a Eça. Ligue nas configurações do celular.</string>
+</resources>

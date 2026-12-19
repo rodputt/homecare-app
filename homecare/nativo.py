@@ -152,9 +152,10 @@ def ensure_review_shift(cur, user: dict) -> int | None:
     row = cur.fetchone()
     if row:
         return row["id"]
-    # Plantões já feitos pela revisão anterior saem do caminho (só a conta de demonstração).
+    # Plantões da revisão anterior, inclusive o que já teve check-out, saem do caminho (só a conta de
+    # demonstração): sem isso, quem entra de novo no mesmo dia fica sem plantão para testar.
     cur.execute("UPDATE shifts SET status = 'cancelled', cancel_reason = 'revisão: novo plantão' "
-                "WHERE caregiver_id = %s AND status IN ('open', 'offered', 'confirmed') "
+                "WHERE caregiver_id = %s AND status IN ('open', 'offered', 'confirmed', 'completed') "
                 "AND tstzrange(starts_at, ends_at) && tstzrange(%s, %s)",
                 (user["id"], now - timedelta(minutes=5), now + timedelta(hours=6)))
     cur.execute("SELECT p.id FROM patients p WHERE p.agency_id = %s AND p.status = 'active' "
