@@ -65,7 +65,9 @@ def test_seed_creates_demo_data(db):
     assert "Pronto" in out.stdout
     again = subprocess.run([sys.executable, "seed.py"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
     assert "Nada a fazer" in again.stdout
-    assert db.query("SELECT count(*) AS n FROM users WHERE email LIKE '%%@homecare.test'")[0]["n"] == 7
+    # 7 contas do cuidado + 3 da limpeza (Lia, Joana e o cliente Marcos)
+    assert db.query("SELECT count(*) AS n FROM users WHERE email LIKE '%%@homecare.test'")[0]["n"] == 10
+    assert db.query("SELECT count(*) AS n FROM patients WHERE service_line = 'cleaning'")[0]["n"] == 2
     assert db.query("SELECT count(*) AS n FROM pay_items")[0]["n"] > 0
 
 
@@ -86,9 +88,11 @@ def test_seed_demo_phones_and_analytics(app, db):
     r = api.get("/analytics/overview")
     assert r.status_code == 200, r.json
     d = r.json
-    assert d["team"]["total"] == 4 and d["team"]["by_category"]["cuidador"] == 2
-    assert sum(d["team"]["now"].values()) == 4
-    assert d["patients"]["by_status"]["active"] == 3
+    assert d["team"]["total"] == 6 and d["team"]["by_category"]["cuidador"] == 2
+    assert d["team"]["by_category"]["diarista"] == 2
+    assert sum(d["team"]["now"].values()) == 6
+    assert d["patients"]["by_status"]["active"] == 5
+    assert d["patients"]["active_by_line"] == {"care": 3, "cleaning": 2}
     assert d["coverage"]["total"] > 0 and 0 <= d["coverage"]["pct"] <= 100 and len(d["coverage"]["days"]) == 7
     assert d["payments"]["approved_cents"] > 0 and d["payments"]["pending_n"] > 0
     assert d["last_30_days"]["done"] > 0

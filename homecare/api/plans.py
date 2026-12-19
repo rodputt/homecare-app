@@ -11,6 +11,7 @@ from heroku_app import get_db
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
+from ..lines import check_line
 from ..scheduling import fmt_hhmm
 from ..shifts import agency_tz, generate_shifts, local_midnight, retire_plan_shifts
 from . import api
@@ -36,7 +37,7 @@ def _plan_json(cur: Any, plan: dict) -> dict:
 
 
 def _check_patient(cur: Any, agency_id: int, pid: int) -> dict:
-    cur.execute("SELECT id, status FROM patients WHERE id = %s AND agency_id = %s", (pid, agency_id))
+    cur.execute("SELECT id, status, service_line FROM patients WHERE id = %s AND agency_id = %s", (pid, agency_id))
     row = cur.fetchone()
     if row is None:
         raise not_found("idoso")
@@ -139,6 +140,7 @@ def new_plan(pid: int):
         patient = _check_patient(cur, agency_id, pid)
         if patient["status"] != "active":
             raise ApiError(409, "idoso não está ativo")
+        check_line(patient, [s["category"] for s in slots])
         tz = agency_tz(cur, agency_id)
         today = datetime.now(tz).date()
         valid_from = f.out.get("valid_from") or today + timedelta(days=1)

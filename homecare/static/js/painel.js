@@ -2,13 +2,22 @@
 "use strict";
 (() => {
   const { h, clear, get, post, patch, put, act, toast, chip, field, formData, time, day, date, dayTime, range,
-          money, localDate, STATUS, CATEGORY, WEEKDAYS } = HC;
+          money, localDate, STATUS, CATEGORY, LINE, LINE_OF, lineChip, WEEKDAYS } = HC;
   const view = document.getElementById("view");
   const ROLE = view.dataset.role;
   const IS_ADMIN = ROLE === "admin";
   const drawerRoot = document.getElementById("drawer-root");
 
-  const catOptions = (selected) => Object.entries(CATEGORY).map(([v, l]) => h("option", { value: v, selected: v === selected }, l));
+  // line limita as categorias à linha de serviço (limpeza: só diarista; cuidado: cuidador, técnico, enfermeiro).
+  const catOptions = (selected, line) => Object.entries(CATEGORY).filter(([v]) => !line || LINE_OF[v] === line)
+    .map(([v, l]) => h("option", { value: v, selected: v === selected }, l));
+  const lineOptions = (selected) => Object.entries(LINE).map(([v, l]) => h("option", { value: v, selected: v === selected }, l === "Limpeza" ? "Limpeza (Eça Cleaner)" : "Cuidado (Eça Home Care)"));
+  // Filtro Todos / Cuidado / Limpeza nas listas: #/idosos/limpeza, #/cuidadores/cuidado.
+  const LINE_SLUG = { cuidado: "care", limpeza: "cleaning" };
+  const lineFilter = () => LINE_SLUG[location.hash.split("/")[2]] || "";
+  const lineTabs = (base) => h("nav", { class: "hc-seg", "aria-label": "Serviço" },
+    [["", "Todos"], ["cuidado", "Cuidado"], ["limpeza", "Limpeza"]].map(([slug, label]) =>
+      h("a", { href: `#/${base}${slug ? `/${slug}` : ""}`, "aria-current": (LINE_SLUG[slug] || "") === lineFilter() ? "page" : null }, label)));
   const reais = (cents) => cents === null || cents === undefined ? "" : (cents / 100).toFixed(2).replace(".", ",");
   const table = (head, rows) => h("div", { class: "hc-tablewrap" }, h("table", { class: "hc-table" },
     h("thead", {}, h("tr", {}, head.map((c) => h("th", {}, c)))), h("tbody", {}, rows)));
@@ -40,7 +49,7 @@
 
   // ------------------------------------------------------------------ início: o que fazer agora + números
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const CAT_PLURAL = { cuidador: "cuidadores", tecnico_enfermagem: "técnicos de enfermagem", enfermeiro: "enfermeiros" };
+  const CAT_PLURAL = { cuidador: "cuidadores", tecnico_enfermagem: "técnicos de enfermagem", enfermeiro: "enfermeiros", diarista: "diaristas" };
   const TEAM_STATE = {
     on_shift: { label: "Em plantão agora", cls: "seg-info" },
     available: { label: "Disponíveis agora", cls: "seg-ok" },
@@ -115,7 +124,8 @@
 
     const stats = h("div", { class: "hc-grid hc-stats" },
       stat(T.total, "Profissionais ativos", Object.entries(T.by_category).filter(([, n]) => n).map(([c, n]) => `${n} ${n === 1 ? CATEGORY[c].toLowerCase() : CAT_PLURAL[c]}`).join(" · ") || "ninguém cadastrado"),
-      stat(P.by_status.active, "Idosos atendidos", [P.by_status.paused ? `${P.by_status.paused} pausados` : "", P.by_status.discharged ? `${P.by_status.discharged} com alta` : ""].filter(Boolean).join(" · ") || "nenhum pausado"),
+      stat(P.by_status.active, "Clientes ativos", [P.active_by_line ? `${P.active_by_line.care} no cuidado · ${P.active_by_line.cleaning} na limpeza` : "",
+        P.by_status.paused ? `${P.by_status.paused} pausados` : "", P.by_status.discharged ? `${P.by_status.discharged} com alta` : ""].filter(Boolean).join(" · ") || "nenhum pausado"),
       stat(`${C.pct}%`, "Escala coberta (7 dias)", `${C.covered} de ${C.total} plantões confirmados · ${C.hours} h`, C.pct < 80 ? "hc-alert" : C.pct < 95 ? "hc-warnbox" : "hc-highlight"),
       stat(T.now.available, "Disponíveis agora", `${T.now.on_shift} em plantão · ${T.now.time_off} de folga`),
       stat(D.total, "Plantões hoje", `${D.in_progress} em andamento · ${D.done} encerrados · ${D.upcoming} por vir${D.late ? ` · ${D.late} atrasados` : ""}`, D.late ? "hc-alert" : ""));
@@ -378,41 +388,47 @@
   }
 
   async function patients() {
-    const rows = await get("/api/v1/patients");
+    const only = lineFilter();
+    const rows = await get(`/api/v1/patients${only ? `?line=${only}` : ""}`);
     const form = h("form", { class: "hc-form hc-card" },
-      field("Nome", h("input", { name: "name", required: true })),
-      field("Nascimento", h("input", { type: "date", name: "birth_date" })),
+      field("Serviço", h("select", { name: "service_line" }, lineOptions(only || "care"))),
+      field("Nome (idoso ou casa)", h("input", { name: "name", required: true })),
+      field("Nascimento (cuidado)", h("input", { type: "date", name: "birth_date" })),
       field("Endereço (rua, número, bairro)", h("input", { name: "address" })),
-      field("Nível de cuidado", h("input", { name: "care_level", placeholder: "ex.: dependência parcial" })),
-      h("button", { class: "hc-btn", type: "submit" }, "Cadastrar idoso"));
+      field("Nível de cuidado (cuidado)", h("input", { name: "care_level", placeholder: "ex.: dependência parcial" })),
+      h("button", { class: "hc-btn", type: "submit" }, "Cadastrar cliente"));
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      act(form.querySelector("button"), async () => { const p = await post("/api/v1/patients", formData(form)); location.hash = `#/idoso/${p.id}`; }, "Idoso cadastrado");
+      act(form.querySelector("button"), async () => { const p = await post("/api/v1/patients", formData(form)); location.hash = `#/idoso/${p.id}`; }, "Cliente cadastrado");
     });
-    clear(view, h("h1", {}, "Idosos"),
-      rows.length ? table(["Nome", "Endereço", "Cuidado", "Situação"], rows.map((p) =>
+    clear(view, h("h1", {}, "Clientes"), lineTabs("idosos"),
+      rows.length ? table(["Nome", "Serviço", "Endereço", "Nível de cuidado", "Situação"], rows.map((p) =>
         h("tr", { class: "hc-click", onclick: () => { location.hash = `#/idoso/${p.id}`; } },
-          h("td", {}, h("a", { href: `#/idoso/${p.id}` }, p.name)), h("td", {}, p.address || ""), h("td", {}, p.care_level || ""),
+          h("td", {}, h("a", { href: `#/idoso/${p.id}` }, p.name)), h("td", {}, lineChip(p.service_line)), h("td", {}, p.address || ""),
+          h("td", {}, p.service_line === "cleaning" ? "—" : (p.care_level || "")),
           h("td", {}, chip(p.status === "active" ? "active" : p.status, { active: "ativo", paused: "pausado", discharged: "alta" }[p.status]))))) : empty("Nenhum idoso cadastrado."),
-      h("h2", {}, "Novo idoso"), form);
+      h("h2", {}, "Novo cliente"), form);
   }
 
   async function patient(id) {
     const p = await get(`/api/v1/patients/${id}`);
     let plan = null;
     try { plan = await get(`/api/v1/patients/${id}/care-plan`); } catch (_) { plan = null; }
-    const cgs = await get("/api/v1/caregivers");
+    const cleaning = p.service_line === "cleaning";
+    const cgs = (await get("/api/v1/caregivers")).filter((c) => LINE_OF[c.category] === p.service_line);
 
     const edit = h("form", { class: "hc-form hc-card" },
+      field("Serviço", h("select", { name: "service_line" }, lineOptions(p.service_line))),
       field("Nome", h("input", { name: "name", value: p.name, required: true })),
       field("Nascimento", h("input", { type: "date", name: "birth_date", value: p.birth_date || "" })),
       field("Endereço", h("input", { name: "address", value: p.address || "" })),
       field("Latitude (automática)", h("input", { name: "lat", value: p.lat ?? "", "data-type": "float" })),
       field("Longitude (automática)", h("input", { name: "lng", value: p.lng ?? "", "data-type": "float" })),
-      field("Nível de cuidado", h("input", { name: "care_level", value: p.care_level || "" })),
+      cleaning ? null : field("Nível de cuidado", h("input", { name: "care_level", value: p.care_level || "" })),
       field("Situação", h("select", { name: "status" }, ["active", "paused", "discharged"].map((s) => h("option", { value: s, selected: s === p.status }, { active: "Ativo", paused: "Pausado", discharged: "Alta" }[s])))),
-      IS_ADMIN ? field("Valor por hora cobrado da família (R$)", h("input", { name: "billing_hourly_cents", "data-type": "money", inputmode: "decimal", placeholder: "ex.: 45,00", value: reais(p.billing_hourly_cents) })) : null,
-      h("label", { class: "hc-field hc-full" }, h("span", {}, "Observações de cuidado"), h("textarea", { name: "notes" }, p.notes || "")),
+      IS_ADMIN && !cleaning ? field("Valor por hora cobrado da família (R$)", h("input", { name: "billing_hourly_cents", "data-type": "money", inputmode: "decimal", placeholder: "ex.: 45,00", value: reais(p.billing_hourly_cents) })) : null,
+      IS_ADMIN && cleaning ? field("Valor por visita cobrado do cliente (R$)", h("input", { name: "billing_visit_cents", "data-type": "money", inputmode: "decimal", placeholder: "ex.: 150,00", value: reais(p.billing_visit_cents) })) : null,
+      h("label", { class: "hc-field hc-full" }, h("span", {}, cleaning ? "Observações da casa (acesso, materiais, animais)" : "Observações de cuidado"), h("textarea", { name: "notes" }, p.notes || "")),
       h("button", { class: "hc-btn", type: "submit" }, "Salvar"));
     edit.addEventListener("submit", (e) => { e.preventDefault(); act(edit.querySelector("button"), async () => { geoNote(await patch(`/api/v1/patients/${id}`, keepGeo(formData(edit), p))); patient(id); }, "Salvo"); });
 
@@ -434,31 +450,35 @@
     };
     const doc = (v) => !v ? "" : v.length === 11 ? `${v.slice(0, 3)}.${v.slice(3, 6)}.${v.slice(6, 9)}-${v.slice(9)}` : `${v.slice(0, 2)}.${v.slice(2, 5)}.${v.slice(5, 8)}/${v.slice(8, 12)}-${v.slice(12)}`;
     const payer = p.contacts.find((c) => c.is_payer);
-    const billingNote = IS_ADMIN ? h("div", { class: `hc-msg ${p.billing_hourly_cents && payer?.cpf_cnpj ? "hc-ok" : "hc-warn"}` },
-      p.billing_hourly_cents ? `Cobrança: ${money(p.billing_hourly_cents)} por hora realizada` : "Sem valor por hora: este idoso não entra nas faturas",
+    const price = p.billing_visit_cents || p.billing_hourly_cents;
+    const billingNote = IS_ADMIN ? h("div", { class: `hc-msg ${price && payer?.cpf_cnpj ? "hc-ok" : "hc-warn"}` },
+      p.billing_visit_cents ? `Cobrança: ${money(p.billing_visit_cents)} por visita realizada`
+        : p.billing_hourly_cents ? `Cobrança: ${money(p.billing_hourly_cents)} por hora realizada`
+        : cleaning ? "Sem valor por visita: esta casa não entra nas faturas" : "Sem valor por hora: este idoso não entra nas faturas",
       payer ? `, paga ${payer.name}${payer.cpf_cnpj ? "" : " (falta CPF para cobrar pelo Asaas)"}.` : ". Marque quem paga nos contatos abaixo.") : null;
 
     const near = await nearbyPanel(id);
-    clear(view, h("p", {}, h("a", { href: "#/idosos" }, "← Idosos")), h("h1", {}, p.name), near, edit,
-      h("h2", {}, "Família e contatos"), billingNote,
+    clear(view, h("p", {}, h("a", { href: "#/idosos" }, "← Clientes")), h("h1", {}, p.name, " ", lineChip(p.service_line)), near, edit,
+      h("h2", {}, cleaning ? "Contatos da casa" : "Família e contatos"), billingNote,
       p.contacts.length ? table(["Nome", "Celular", "Parentesco", "Responsável", "Resumo diário", "Pagador", ""], p.contacts.map((c) =>
         h("tr", {}, h("td", {}, c.name), h("td", {}, c.phone || ""), h("td", {}, c.relation || ""), h("td", {}, c.is_responsible ? "sim" : ""),
           h("td", {}, c.receives_daily_summary ? (c.consent_at ? "sim" : "aguarda consentimento") : ""),
           h("td", {}, c.is_payer ? h("span", { class: `hc-chip ${c.cpf_cnpj ? "st-active" : "st-unknown"}` }, c.cpf_cnpj ? `paga · ${doc(c.cpf_cnpj)}` : "paga · sem CPF") : ""),
           h("td", {}, btn("Editar", () => editContact(c), "hc-ghost hc-sm")))))
         : empty("Nenhum contato."), h("div", { class: "hc-card" }, contactForm),
-      h("h2", {}, "Plano de cuidado semanal"), planEditor(id, plan, cgs));
+      h("h2", {}, cleaning ? "Rotina semanal de limpeza" : "Plano de cuidado semanal"), planEditor(id, plan, cgs, p.service_line));
   }
 
-  function planEditor(pid, plan, cgs) {
+  function planEditor(pid, plan, cgs, line = "care") {
+    const cleaning = line === "cleaning";
     const slotsBox = h("div", { class: "hc-stack" });
     const tasksBox = h("div", { class: "hc-stack" });
     const slotRow = (s = {}) => {
       const row = h("div", { class: "hc-form hc-card" },
         field("Dia", h("select", { name: "weekday", "data-type": "int" }, [1, 2, 3, 4, 5, 6, 7].map((d) => h("option", { value: d, selected: d === (s.weekday || 1) }, WEEKDAYS[d])))),
         field("Início", h("input", { type: "time", name: "start", value: s.start || "08:00", required: true })),
-        field("Duração (horas)", h("input", { name: "hours", value: s.duration_minutes ? String(s.duration_minutes / 60).replace(".", ",") : "8", required: true })),
-        field("Categoria", h("select", { name: "category" }, catOptions(s.category || "cuidador"))),
+        field("Duração (horas)", h("input", { name: "hours", value: s.duration_minutes ? String(s.duration_minutes / 60).replace(".", ",") : (cleaning ? "2" : "8"), required: true })),
+        field("Categoria", h("select", { name: "category" }, catOptions(s.category || (cleaning ? "diarista" : "cuidador"), line))),
         field("Pessoas", h("input", { type: "number", name: "headcount", min: 1, max: 5, value: s.headcount || 1, "data-type": "int" })),
         field("Preferência", h("select", { name: "preferred_caregiver_id", "data-type": "int" }, h("option", { value: "" }, "—"),
           cgs.map((c) => h("option", { value: c.id, selected: c.id === s.preferred_caregiver_id }, c.name)))),
@@ -489,24 +509,25 @@
         const r = await post(`/api/v1/patients/${pid}/care-plan`, { valid_from: validFrom.value, slots, tasks });
         if (r.shifts_to_review?.length) toast(`${r.shifts_to_review.length} plantões já escalados do plano antigo precisam de revisão na agenda.`, "warn");
         patient(pid);
-      }, "Plano salvo e plantões gerados");
+      }, cleaning ? "Rotina salva e visitas geradas" : "Plano salvo e plantões gerados");
     });
     return h("div", { class: "hc-stack" },
       plan ? h("p", { class: "hc-muted" }, `Versão vigente desde ${date(plan.valid_from)}${plan.valid_to ? ` até ${date(plan.valid_to)}` : ""}. Salvar cria uma nova versão; o histórico fica guardado.`)
         : h("p", { class: "hc-muted" }, "Ainda não há plano. Defina os horários de cada semana."),
       h("h3", {}, "Horários da semana"), slotsBox, btn("+ Horário", () => slotsBox.append(slotRow()), "hc-ghost hc-sm"),
-      h("h3", {}, "Tarefas de cada plantão"), tasksBox, btn("+ Tarefa", () => tasksBox.append(taskRow()), "hc-ghost hc-sm"),
+      h("h3", {}, cleaning ? "Tarefas de cada visita (ex.: banheiros, cozinha, troca de roupa de cama)" : "Tarefas de cada plantão"), tasksBox, btn("+ Tarefa", () => tasksBox.append(taskRow()), "hc-ghost hc-sm"),
       h("div", { class: "hc-row" }, field("Vale a partir de", validFrom), save));
   }
 
   // ------------------------------------------------------------------ cuidadores
   async function caregivers() {
-    const rows = await get("/api/v1/caregivers");
+    const only = lineFilter();
+    const rows = (await get("/api/v1/caregivers")).filter((c) => !only || LINE_OF[c.category] === only);
     const form = h("form", { class: "hc-form hc-card" },
       field("Nome", h("input", { name: "name", required: true })),
       field("Celular (WhatsApp)", h("input", { name: "phone", required: true, placeholder: "(11) 98888-7777" })),
       field("E-mail", h("input", { type: "email", name: "email" })),
-      field("Categoria", h("select", { name: "category" }, catOptions("cuidador"))),
+      field("Categoria (define o serviço e o convite)", h("select", { name: "category" }, catOptions(only === "cleaning" ? "diarista" : "cuidador", only || undefined))),
       field("Coren (técnico/enfermeiro)", h("input", { name: "coren" })),
       field("Valor da hora (R$)", h("input", { name: "hourly_rate_cents", "data-type": "money", placeholder: "25,00" })),
       IS_ADMIN ? h("button", { class: "hc-btn", type: "submit" }, "Cadastrar") : h("p", { class: "hc-muted" }, "Só o admin cadastra cuidadores."));
@@ -514,10 +535,11 @@
       e.preventDefault();
       act(form.querySelector("button"), async () => { const c = await post("/api/v1/caregivers", formData(form)); location.hash = `#/cuidador/${c.id}`; }, "Cadastrado");
     });
-    clear(view, h("h1", {}, "Cuidadores e enfermagem"),
-      rows.length ? table(["Nome", "Categoria", "Celular", "Hora", "Conta"], rows.map((c) =>
+    clear(view, h("h1", {}, "Profissionais"), lineTabs("cuidadores"),
+      h("p", { class: "hc-muted" }, "Cada profissional entra por convite já como cuidador(a), enfermagem ou diarista, e só vê as telas e as mensagens do próprio serviço."),
+      rows.length ? table(["Nome", "Serviço", "Categoria", "Celular", "Hora", "Conta"], rows.map((c) =>
         h("tr", { class: "hc-click", onclick: () => { location.hash = `#/cuidador/${c.id}`; } },
-          h("td", {}, h("a", { href: `#/cuidador/${c.id}` }, c.name)), h("td", {}, CATEGORY[c.category]), h("td", {}, c.phone || ""),
+          h("td", {}, h("a", { href: `#/cuidador/${c.id}` }, c.name)), h("td", {}, lineChip(LINE_OF[c.category])), h("td", {}, CATEGORY[c.category]), h("td", {}, c.phone || ""),
           h("td", {}, c.hourly_rate_cents ? money(c.hourly_rate_cents) : "—"), h("td", {}, chip(c.status), c.active ? "" : " inativo")))) : empty("Ninguém cadastrado."),
       h("h2", {}, "Novo cadastro"), form);
   }
@@ -581,7 +603,7 @@
       }, "Folga registrada");
     });
 
-    clear(view, h("p", {}, h("a", { href: "#/cuidadores" }, "← Cuidadores")),
+    clear(view, h("p", {}, h("a", { href: "#/cuidadores" }, "← Profissionais")),
       h("div", { class: "hc-row hc-between" }, h("h1", {}, c.name), h("div", { class: "hc-row" }, chip(c.status), invite)), inviteInfo,
       edit,
       h("h2", {}, "Disponibilidade semanal"), h("p", { class: "hc-muted hc-small" }, "Use 24:00 para meia-noite. Para virar a noite, cadastre duas janelas (ex.: 19:00–24:00 e 00:00–07:00 do dia seguinte)."),

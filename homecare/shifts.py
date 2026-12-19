@@ -180,11 +180,14 @@ def load_candidates(cur: Any, shift: dict, tz: ZoneInfo, caregiver_ids: list[int
     for r in cur.fetchall():
         off[r["caregiver_id"]].append((r["starts_at"], r["ends_at"]))
     busy: dict[int, list] = defaultdict(list)
-    cur.execute("SELECT caregiver_id, starts_at, ends_at FROM shifts WHERE caregiver_id = ANY(%s) AND id <> %s "
-                "AND status = ANY(%s) AND ends_at > %s AND starts_at < %s",
+    same_home: dict[int, set] = defaultdict(set)
+    cur.execute("SELECT caregiver_id, patient_id, starts_at, ends_at FROM shifts WHERE caregiver_id = ANY(%s) "
+                "AND id <> %s AND status = ANY(%s) AND ends_at > %s AND starts_at < %s",
                 (ids, shift["id"], list(ACTIVE_STATUSES), lo, hi))
     for r in cur.fetchall():
         busy[r["caregiver_id"]].append((r["starts_at"], r["ends_at"]))
+        if r["patient_id"] == shift["patient_id"] and w0 <= r["starts_at"] < w1:
+            same_home[r["caregiver_id"]].add(r["starts_at"].astimezone(tz).date())
     cur.execute("SELECT caregiver_id, count(*) AS n FROM shifts WHERE patient_id = %s AND caregiver_id = ANY(%s) "
                 "AND status = ANY(%s) GROUP BY caregiver_id", (shift["patient_id"], ids, list(DONE_STATUSES)))
     visits = {r["caregiver_id"]: r["n"] for r in cur.fetchall()}
@@ -198,6 +201,7 @@ def load_candidates(cur: Any, shift: dict, tz: ZoneInfo, caregiver_ids: list[int
             max_daily_minutes=c["max_daily_minutes"], min_rest_minutes=c["min_rest_minutes"],
             availability=avail[c["user_id"]], time_off=off[c["user_id"]], shifts=busy[c["user_id"]],
             past_visits_to_patient=visits.get(c["user_id"], 0),
+            days_at_patient=same_home[c["user_id"]],
         )
         for c in cgs
     ]
