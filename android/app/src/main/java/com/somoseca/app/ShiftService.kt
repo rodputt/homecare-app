@@ -133,6 +133,7 @@ class ShiftService : Service(), LocationListener {
         if (!moved && now - lastSentAt < 5 * 60_000) return
         lastSent = here; lastSentAt = now
         val body = JSONObject().put("lat", here.latitude).put("lng", here.longitude).put("accuracy", here.accuracy.toInt())
+            .put("shift", true)   // só vale com plantão em andamento e não liga o compartilhamento do Perfil
         Api.call("POST", "/api/v1/my/location", body) { status, _ -> if (status == 401 || status == 403) stopSelf() }
     }
 
