@@ -87,7 +87,8 @@
         h("h2", {}, o.patient_name),
         h("div", { class: "hc-metas" },
           meta("clock", range(o.starts_at, o.ends_at)),
-          meta("user", CATEGORY[o.required_category] || ""),
+          // A função só aparece quando pede enfermagem: "Cuidador(a)" para quem já é cuidador é redundante.
+          ["tecnico_enfermagem", "enfermeiro"].includes(o.required_category) ? meta("user", CATEGORY[o.required_category]) : null,
           meta("timer", `até ${dayTime(o.expires_at)}`)),
         h("div", { class: "hc-pair" },
           btn("Recusar", (e) => act(e.target, () => post(`/api/v1/shifts/${o.id}/response`, { accepted: false }).then(render), "Recusa registrada"), "hc-ghost", "x"),
