@@ -51,7 +51,7 @@ No Google Play, deixe o Google guardar a chave do app (Play App Signing, padrão
 
 | Campo | Valor | Nota |
 |---|---|---|
-| Pacote | `com.somoseca.app` | Permanente depois do primeiro envio. O iPhone usa o ID escolhido no card. |
+| Pacote | `com.somoseca.app` | Permanente depois do primeiro envio. O mesmo ID do iPhone. |
 | Nome | Eça | Na loja: Eça Home Care |
 | Versão | 1.0.0 (versionCode 1) | Suba o versionCode a cada envio |
 | Android mínimo | 8.0 (API 26) | |
