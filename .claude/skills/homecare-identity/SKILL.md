@@ -11,12 +11,19 @@ a Dona Claudia (assistente do WhatsApp) em `static/brand/claudia-*.svg`.
 
 - **Uma folha de estilo**: `homecare/static/brand/hc.css`. Toda página estende `templates/base.html`, que a carrega.
   Componente novo entra nela, nunca numa página só. Sem `style=` inline (a CSP bloqueia).
-- **Branco manda, azul fala, pêssego aquece.** Cores só pelos tokens `--hc-*`, nunca hex no template ou no JS.
+- **Padrão I'm AFK (Rodrigo, 19/12/2026)**: botões, onboarding e todo o app seguem o I'm AFK (repo `rodputt/tcdeonde`,
+  `tc/static/brand/tcdeonde.css`), com o azul Eça só como marca. Substitui o vidro (liquid glass) e as cores de 18/12.
+  Página branca, sem vidro e sem sombra no fluxo. Uma tela, uma pergunta: título grande (`h1`), no máximo uma linha cinza,
+  a resposta e **uma cápsula preta** (`.hc-btn.hc-block`) com o próximo passo; a outra escolha é cápsula branca com contorno
+  (`.hc-ghost`), o resto é texto sublinhado (`.hc-linkbtn`). Decisão com dois botões: `.hc-decide` (um embaixo do outro).
+  Campo: `.hc-field` é a caixa, com o rótulo pequeno dentro. Linha que leva a outra tela: `.hc-rows` > `.hc-rowlink`
+  (cinza-claro com seta). Linha que abre aqui: `<details>`. Status: `.hc-chip` com bolinha e palavra.
+- (Histórico, guia Vs02) **Branco manda, azul fala, pêssego aquece.** Cores só pelos tokens `--hc-*`, nunca hex no template ou no JS.
   - `primary` (Azul Eça #1F4FC8): marca, botões, links. `deep` (#0B2A5B): cabeçalho do painel.
   - Status, sempre com palavra além da cor: `ok` confirmado, `info` em andamento, `warn` atenção, `alert` urgente.
   - `presence` / `presence-soft` / `light` (pêssego): só "tem alguém cuidando na casa agora". `light` nunca é texto.
   - `line` é só borda: nunca texto.
-- **Fontes**: Onest (títulos 500, corpo 400) e Geist Mono só para números, horários e códigos. No app, texto de 16 px ou mais.
+- **Fontes**: Hanken Grotesk em tudo (títulos 500, corpo 400, botões 600), números com `tabular-nums`; mono do sistema só em código Pix. No app, texto de 16 px ou mais.
 - **Voz da Dona Claudia**: vó organizada, frases curtas, sempre pelo nome, uma ação por mensagem, no máximo 1 emoji,
   diz que é assistente, nunca dá diagnóstico.
 - **Tom**: português simples, frases curtas, tratando por "você". Cuidadores leem no celular, em pé: botões grandes
