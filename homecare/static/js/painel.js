@@ -18,7 +18,7 @@
   // ------------------------------------------------------------------ roteamento
   const routes = {
     inicio: home, agenda: agenda, idosos: patients, idoso: patient, cuidadores: caregivers, cuidador: caregiver,
-    pagamentos: payments, periodo: period, whatsapp: whatsapp, equipe: staff,
+    pagamentos: receivables, repasses: payments, fatura: invoice, periodo: period, whatsapp: whatsapp, equipe: staff,
   };
   async function render() {
     const [name, id] = (location.hash.replace(/^#\//, "") || "inicio").split("/");
@@ -26,7 +26,7 @@
     for (const a of document.querySelectorAll(".hc-header nav a")) {
       const target = a.getAttribute("href").slice(2);
       a.toggleAttribute("aria-current", target === name || (name === "idoso" && target === "idosos") ||
-        (name === "cuidador" && target === "cuidadores") || (name === "periodo" && target === "pagamentos"));
+        (name === "cuidador" && target === "cuidadores") || (["periodo", "repasses", "fatura"].includes(name) && target === "pagamentos"));
       if (a.hasAttribute("aria-current")) a.setAttribute("aria-current", "page");
     }
     clear(view, empty("Carregando…"));
@@ -83,11 +83,11 @@
     if (a.incidents.high) t.push(["alert", `${plural(a.incidents.high, "ocorrência grave aberta", "ocorrências graves abertas")}`, "Ver ocorrências", () => document.getElementById("ocorrencias")?.scrollIntoView()]);
     const p = a.payments;
     if (p) {
-      if (p.failed_n) t.push(["alert", `${plural(p.failed_n, "Pix falhou", "Pix falharam")}: confira a chave e reenvie`, "Abrir pagamentos", go("#/pagamentos")]);
-      if (p.disputes_open) t.push(["warn", `${plural(p.disputes_open, "contestação de pagamento", "contestações de pagamento")} esperando resposta`, "Responder", go("#/pagamentos")]);
-      if (p.pending_n) t.push(["warn", `${plural(p.pending_n, "plantão realizado", "plantões realizados")} para aprovar (${money(p.pending_cents)})`, "Aprovar", go("#/pagamentos")]);
-      if (p.approved_n) t.push(["info", `${money(p.approved_cents)} aprovados ainda fora de um período: feche o período para pagar`, "Fechar período", go("#/pagamentos")]);
-      if (p.to_send_n) t.push(["warn", `${plural(p.to_send_n, "Pix pronto", "Pix prontos")} para enviar (${money(p.to_send_cents)})`, "Enviar Pix", go("#/pagamentos")]);
+      if (p.failed_n) t.push(["alert", `${plural(p.failed_n, "Pix falhou", "Pix falharam")}: confira a chave e reenvie`, "Abrir pagamentos", go("#/repasses")]);
+      if (p.disputes_open) t.push(["warn", `${plural(p.disputes_open, "contestação de pagamento", "contestações de pagamento")} esperando resposta`, "Responder", go("#/repasses")]);
+      if (p.pending_n) t.push(["warn", `${plural(p.pending_n, "plantão realizado", "plantões realizados")} para aprovar (${money(p.pending_cents)})`, "Aprovar", go("#/repasses")]);
+      if (p.approved_n) t.push(["info", `${money(p.approved_cents)} aprovados ainda fora de um período: feche o período para pagar`, "Fechar período", go("#/repasses")]);
+      if (p.to_send_n) t.push(["warn", `${plural(p.to_send_n, "Pix pronto", "Pix prontos")} para enviar (${money(p.to_send_cents)})`, "Enviar Pix", go("#/repasses")]);
       if (p.without_pix) t.push(["info", `${plural(p.without_pix, "profissional sem", "profissionais sem")} chave Pix cadastrada`, "Ver equipe", go("#/cuidadores")]);
     }
     if (a.coverage.open + a.coverage.offered - a.gaps_24h > 0) t.push(["info", `${plural(a.coverage.open + a.coverage.offered, "plantão", "plantões")} da semana ainda sem confirmação`, "Abrir agenda", go("#/agenda")]);
@@ -411,24 +411,41 @@
       field("Longitude (automática)", h("input", { name: "lng", value: p.lng ?? "", "data-type": "float" })),
       field("Nível de cuidado", h("input", { name: "care_level", value: p.care_level || "" })),
       field("Situação", h("select", { name: "status" }, ["active", "paused", "discharged"].map((s) => h("option", { value: s, selected: s === p.status }, { active: "Ativo", paused: "Pausado", discharged: "Alta" }[s])))),
+      IS_ADMIN ? field("Valor por hora cobrado da família (R$)", h("input", { name: "billing_hourly_cents", "data-type": "money", inputmode: "decimal", placeholder: "ex.: 45,00", value: reais(p.billing_hourly_cents) })) : null,
       h("label", { class: "hc-field hc-full" }, h("span", {}, "Observações de cuidado"), h("textarea", { name: "notes" }, p.notes || "")),
       h("button", { class: "hc-btn", type: "submit" }, "Salvar"));
     edit.addEventListener("submit", (e) => { e.preventDefault(); act(edit.querySelector("button"), async () => { geoNote(await patch(`/api/v1/patients/${id}`, keepGeo(formData(edit), p))); patient(id); }, "Salvo"); });
 
-    const contactForm = h("form", { class: "hc-form" },
-      field("Nome", h("input", { name: "name", required: true })), field("Celular", h("input", { name: "phone" })),
-      field("Parentesco", h("input", { name: "relation" })),
-      h("label", { class: "hc-check" }, h("input", { type: "checkbox", name: "is_responsible" }), "Responsável"),
-      h("label", { class: "hc-check" }, h("input", { type: "checkbox", name: "receives_daily_summary" }), "Recebe resumo do dia"),
-      h("button", { class: "hc-btn hc-ghost", type: "submit" }, "Adicionar contato"));
+    // Contato da família. O pagador (um por idoso) precisa de CPF ou CNPJ para o Asaas emitir a cobrança.
+    const contactFields = (c = {}) => [
+      field("Nome", h("input", { name: "name", value: c.name || "", required: true })), field("Celular", h("input", { name: "phone", value: c.phone || "" })),
+      field("Parentesco", h("input", { name: "relation", value: c.relation || "" })),
+      field("CPF ou CNPJ (para cobrar)", h("input", { name: "cpf_cnpj", value: c.cpf_cnpj || "", inputmode: "numeric" })),
+      field("E-mail", h("input", { type: "email", name: "email", value: c.email || "" })),
+      h("label", { class: "hc-check" }, h("input", { type: "checkbox", name: "is_responsible", checked: c.is_responsible }), "Responsável"),
+      h("label", { class: "hc-check" }, h("input", { type: "checkbox", name: "receives_daily_summary", checked: c.receives_daily_summary }), "Recebe resumo do dia"),
+      h("label", { class: "hc-check" }, h("input", { type: "checkbox", name: "is_payer", checked: c.is_payer }), "Paga as faturas")];
+    const contactForm = h("form", { class: "hc-form" }, ...contactFields(), h("button", { class: "hc-btn hc-ghost", type: "submit" }, "Adicionar contato"));
     contactForm.addEventListener("submit", (e) => { e.preventDefault(); act(contactForm.querySelector("button"), async () => { await post(`/api/v1/patients/${id}/contacts`, formData(contactForm)); patient(id); }, "Contato adicionado"); });
+    const editContact = (c) => {
+      const f = h("form", { class: "hc-form hc-stack" }, ...contactFields(c), h("button", { class: "hc-btn", type: "submit" }, "Salvar"));
+      f.addEventListener("submit", (e) => { e.preventDefault(); act(f.querySelector("button"), async () => { await patch(`/api/v1/patients/${id}/contacts/${c.id}`, formData(f)); closeDrawer(); patient(id); }, "Contato salvo"); });
+      drawer(h("h2", {}, c.name), f);
+    };
+    const doc = (v) => !v ? "" : v.length === 11 ? `${v.slice(0, 3)}.${v.slice(3, 6)}.${v.slice(6, 9)}-${v.slice(9)}` : `${v.slice(0, 2)}.${v.slice(2, 5)}.${v.slice(5, 8)}/${v.slice(8, 12)}-${v.slice(12)}`;
+    const payer = p.contacts.find((c) => c.is_payer);
+    const billingNote = IS_ADMIN ? h("div", { class: `hc-msg ${p.billing_hourly_cents && payer?.cpf_cnpj ? "hc-ok" : "hc-warn"}` },
+      p.billing_hourly_cents ? `Cobrança: ${money(p.billing_hourly_cents)} por hora realizada` : "Sem valor por hora: este idoso não entra nas faturas",
+      payer ? `, paga ${payer.name}${payer.cpf_cnpj ? "" : " (falta CPF para cobrar pelo Asaas)"}.` : ". Marque quem paga nos contatos abaixo.") : null;
 
     const near = await nearbyPanel(id);
     clear(view, h("p", {}, h("a", { href: "#/idosos" }, "← Idosos")), h("h1", {}, p.name), near, edit,
-      h("h2", {}, "Família e contatos"),
-      p.contacts.length ? table(["Nome", "Celular", "Parentesco", "Responsável", "Resumo diário"], p.contacts.map((c) =>
+      h("h2", {}, "Família e contatos"), billingNote,
+      p.contacts.length ? table(["Nome", "Celular", "Parentesco", "Responsável", "Resumo diário", "Pagador", ""], p.contacts.map((c) =>
         h("tr", {}, h("td", {}, c.name), h("td", {}, c.phone || ""), h("td", {}, c.relation || ""), h("td", {}, c.is_responsible ? "sim" : ""),
-          h("td", {}, c.receives_daily_summary ? (c.consent_at ? "sim" : "aguarda consentimento") : ""))))
+          h("td", {}, c.receives_daily_summary ? (c.consent_at ? "sim" : "aguarda consentimento") : ""),
+          h("td", {}, c.is_payer ? h("span", { class: `hc-chip ${c.cpf_cnpj ? "st-active" : "st-unknown"}` }, c.cpf_cnpj ? `paga · ${doc(c.cpf_cnpj)}` : "paga · sem CPF") : ""),
+          h("td", {}, btn("Editar", () => editContact(c), "hc-ghost hc-sm")))))
         : empty("Nenhum contato."), h("div", { class: "hc-card" }, contactForm),
       h("h2", {}, "Plano de cuidado semanal"), planEditor(id, plan, cgs));
   }
@@ -572,7 +589,198 @@
       h("h2", {}, "Folgas e férias"), h("div", { class: "hc-card" }, off));
   }
 
-  // ------------------------------------------------------------------ pagamentos
+  // ------------------------------------------------------------------ pagamentos: receber das famílias
+  // Duas metades do dinheiro: entra (famílias pagam as faturas pelo Asaas) e sai (repasse aos cuidadores).
+  const payTabs = (current) => h("nav", { class: "hc-seg", "aria-label": "Pagamentos" },
+    h("a", { href: "#/pagamentos", "aria-current": current === "in" ? "page" : null }, "Receber das famílias"),
+    h("a", { href: "#/repasses", "aria-current": current === "out" ? "page" : null }, "Pagar os cuidadores"));
+  const INVOICE = { draft: "rascunho", pending: "a receber", overdue: "vencida", paid: "recebida", refunded: "estornada", cancelled: "cancelada", unknown: "conferir" };
+  const invChip = (st) => chip(st, INVOICE[st] || st);
+  const hours = (min) => `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
+  const isoDay = (d) => localDate(d);
+  const addDays = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const copy = (text, what) => navigator.clipboard.writeText(text).then(() => toast(`${what} copiado`), () => toast("Não deu para copiar", "err"));
+
+  function asaasCard(st) {
+    if (!st.connected) {
+      return h("section", { class: "hc-card hc-stack hc-conn" },
+        h("div", { class: "hc-row hc-between" }, h("div", {}, h("div", { class: "hc-eyebrow" }, "Conta de recebimento"), h("h2", {}, "Asaas não conectado")),
+          h("span", { class: "hc-chip st-unknown" }, "modo manual")),
+        h("p", {}, "Hoje as faturas são geradas aqui, mas a família paga por fora (Pix para a conta da empresa) e você dá baixa à mão. ",
+          "Com o Asaas conectado, cada fatura vira uma cobrança com link de pagamento (Pix, boleto ou cartão), o dinheiro cai na conta Asaas da empresa e a baixa é automática."),
+        h("ol", { class: "hc-howto" },
+          h("li", {}, "Crie a conta no Asaas (para testar: ", h("a", { href: "https://sandbox.asaas.com", target: "_blank", rel: "noopener" }, "sandbox.asaas.com"), ", grátis)."),
+          h("li", {}, "Em Integrações > Chaves de API, gere a chave."),
+          h("li", {}, "No Heroku, em Config Vars, crie ", h("code", {}, "ASAAS_API_KEY"), " com a chave (e ", h("code", {}, "ASAAS_ENV"), " = sandbox ou production)."),
+          h("li", {}, "Volte aqui e clique em Ligar baixa automática: o app cadastra o webhook no Asaas sozinho.")));
+    }
+    const sandbox = st.env === "sandbox";
+    if (st.error) {
+      return h("section", { class: "hc-card hc-stack hc-conn" }, h("div", { class: "hc-eyebrow" }, "Conta de recebimento"),
+        h("h2", {}, "O Asaas recusou a conexão"), h("p", {}, `${st.error}. Confira se a chave em ASAAS_API_KEY é do mesmo ambiente que ASAAS_ENV (${st.env}).`));
+    }
+    const WH = { on: ["st-active", "baixa automática ligada"], paused: ["st-failed", "webhook pausado no Asaas"], off: ["st-unknown", "baixa automática desligada"] };
+    const turnOn = st.webhook !== "on" ? btn(st.webhook === "paused" ? "Religar baixa automática" : "Ligar baixa automática", (e) =>
+      act(e.target, () => post("/api/v1/billing/webhook").then(receivables), "Webhook cadastrado no Asaas"), "hc-sm") : null;
+    return h("section", { class: "hc-card hc-stack hc-conn" },
+      h("div", { class: "hc-row hc-between" },
+        h("div", {}, h("div", { class: "hc-eyebrow" }, "Conta de recebimento"), h("h2", {}, sandbox ? "Asaas conectado, modo teste" : "Asaas conectado")),
+        h("div", { class: "hc-row" }, h("span", { class: `hc-chip ${sandbox ? "st-unknown" : "st-active"}` }, sandbox ? "sandbox: dinheiro de mentira" : "produção"),
+          h("span", { class: `hc-chip ${WH[st.webhook][0]}` }, WH[st.webhook][1]), turnOn)),
+      h("div", { class: "hc-flow" },
+        h("div", {}, h("strong", {}, "1. Fatura"), h("span", {}, "Horas realizadas × valor por hora do idoso")),
+        h("div", {}, h("strong", {}, "2. Link para a família"), h("span", {}, "Pelo WhatsApp e no portal Eça Família")),
+        h("div", {}, h("strong", {}, "3. Família paga"), h("span", {}, "Pix, boleto ou cartão, na página do Asaas")),
+        h("div", {}, h("strong", {}, "4. Cai na conta"), h("span", {}, st.balance_cents !== null ? `Saldo Asaas agora: ${money(st.balance_cents)}` : "Saldo indisponível"))));
+  }
+
+  async function receivables() {
+    if (!IS_ADMIN) {
+      clear(view, h("h1", {}, "Pagamentos"), payTabs("in"), h("p", { class: "hc-muted" }, "Cobrança das famílias é feita pelo admin."));
+      return;
+    }
+    const [st, invoices] = await Promise.all([get("/api/v1/billing/status"), get("/api/v1/invoices")]);
+    const open = invoices.filter((i) => ["pending", "overdue", "unknown"].includes(i.status));
+    const month = isoDay(new Date()).slice(0, 7);
+    const paidMonth = invoices.filter((i) => i.status === "paid" && (i.paid_at || "").slice(0, 7) === month);
+    const sum = (list) => list.reduce((a, i) => a + i.amount_cents, 0);
+    const stat = (label, value, note, cls = "") => h("div", { class: `hc-card hc-stat ${cls}` }, h("div", { class: "hc-kpi" }, value), h("div", { class: "hc-kpi-label" }, label), h("div", { class: "hc-small hc-muted" }, note));
+    const overdue = invoices.filter((i) => i.status === "overdue");
+    const drafts = invoices.filter((i) => i.status === "draft");
+
+    // período a faturar
+    const today = isoDay(new Date());
+    const first = `${today.slice(0, 7)}-01`;
+    const prevFirst = (() => { const d = new Date(`${first}T12:00:00`); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10); })();
+    const pForm = h("form", { class: "hc-form" },
+      field("De", h("input", { type: "date", name: "starts_on", value: first, required: true })),
+      field("Até", h("input", { type: "date", name: "ends_on", value: today, required: true })),
+      field("Vencimento", h("input", { type: "date", name: "due_date", value: addDays(today, 5), required: true })),
+      h("div", { class: "hc-row hc-full" }, h("button", { class: "hc-btn hc-ghost", type: "submit" }, "Ver prévia"),
+        btn("Mês passado", () => { pForm.starts_on.value = prevFirst; pForm.ends_on.value = addDays(first, -1); showPreview(); }, "hc-ghost hc-sm"),
+        btn("Este mês", () => { pForm.starts_on.value = first; pForm.ends_on.value = today; showPreview(); }, "hc-ghost hc-sm")));
+    const previewBox = h("div", { class: "hc-stack" });
+    async function showPreview() {
+      const d = formData(pForm);
+      const rows = await get(`/api/v1/billing/preview?start=${d.starts_on}&end=${d.ends_on}`);
+      const ready = rows.filter((r) => !r.invoice && r.shifts && !(r.problem || "").startsWith("sem valor"));
+      const total = ready.reduce((a, r) => a + r.amount_cents, 0);
+      const gen = btn(`Gerar ${ready.length === 1 ? "1 fatura" : `${ready.length} faturas`} (${money(total)})`, (e) => act(e.target, async () => {
+        const r = await post("/api/v1/invoices", formData(pForm));
+        for (const s of r.skipped) toast(s.reason, "warn");
+        receivables();
+      }, "Faturas geradas em rascunho: confira e emita"));
+      gen.disabled = !ready.length;
+      previewBox.replaceChildren(
+        rows.length ? table(["Idoso", "Plantões", "Horas", "Valor/hora", "Total", "Quem paga", ""], rows.map((r) => h("tr", {},
+          h("td", {}, h("a", { href: `#/idoso/${r.patient_id}` }, r.patient_name)), h("td", {}, r.shifts), h("td", { class: "hc-mono" }, hours(r.minutes)),
+          h("td", { class: "hc-mono" }, r.hourly_cents ? money(r.hourly_cents) : "—"), h("td", { class: "hc-mono" }, h("strong", {}, r.hourly_cents ? money(r.amount_cents) : "—")),
+          h("td", {}, r.payer_name || "—"),
+          h("td", {}, r.invoice ? h("a", { href: `#/fatura/${r.invoice.id}` }, invChip(r.invoice.status))
+            : r.problem ? h("a", { href: `#/idoso/${r.patient_id}`, class: "hc-chip st-unknown" }, r.problem) : h("span", { class: "hc-chip st-active" }, "pronto")))))
+          : empty("Nenhum plantão realizado (com check-in e check-out) nesse período."),
+        h("div", { class: "hc-row" }, gen, h("span", { class: "hc-small hc-muted" }, "Plantões já faturados não entram de novo. Faltando valor por hora, o idoso fica de fora.")));
+    }
+    pForm.addEventListener("submit", (e) => { e.preventDefault(); act(pForm.querySelector("button"), showPreview); });
+
+    const filter = h("select", { class: "hc-filter", "aria-label": "Filtrar faturas" }, h("option", { value: "" }, "Todas"),
+      ...["draft", "pending", "overdue", "paid", "unknown", "cancelled"].map((s) => h("option", { value: s }, INVOICE[s])));
+    const listBox = h("div");
+    const drawList = () => {
+      const rows = invoices.filter((i) => !filter.value || i.status === filter.value);
+      listBox.replaceChildren(rows.length ? table(["Idoso", "Período", "Valor", "Vencimento", "Situação", ""], rows.map((i) =>
+        h("tr", { class: "hc-click", onclick: (e) => { if (!e.target.closest("button, a")) location.hash = `#/fatura/${i.id}`; } },
+          h("td", {}, h("a", { href: `#/fatura/${i.id}` }, i.patient_name), h("div", { class: "hc-small hc-muted" }, i.payer_name || "sem pagador")),
+          h("td", {}, `${date(i.starts_on)} a ${date(i.ends_on)}`), h("td", { class: "hc-mono" }, money(i.amount_cents)),
+          h("td", {}, date(i.due_date)), h("td", {}, invChip(i.status), i.method === "manual" ? h("div", { class: "hc-small hc-muted" }, "manual") : null),
+          h("td", {}, invoiceActions(i, receivables, st, true))))) : empty(invoices.length ? "Nenhuma fatura nessa situação." : "Nenhuma fatura ainda. Gere as primeiras acima."));
+    };
+    filter.addEventListener("change", drawList);
+    drawList();
+
+    clear(view, h("h1", {}, "Pagamentos"), payTabs("in"), asaasCard(st),
+      h("div", { class: "hc-grid hc-stats" },
+        stat("A receber", money(sum(open)), `${plural(open.length, "fatura emitida", "faturas emitidas")} esperando pagamento`),
+        stat("Vencidas", money(sum(overdue)), overdue.length ? "A família recebe lembrete do Asaas" : "Nenhuma vencida", overdue.length ? "hc-alert" : ""),
+        stat("Recebido no mês", money(sum(paidMonth)), plural(paidMonth.length, "fatura paga", "faturas pagas")),
+        stat("Rascunhos", String(drafts.length), drafts.length ? "Confira e emita para a família receber o link" : "Nada parado", drafts.length ? "hc-warnbox" : "")),
+      h("section", { class: "hc-card hc-stack" }, h("h2", {}, "Faturar um período"),
+        h("p", { class: "hc-small hc-muted" }, "Soma as horas realizadas (check-in até check-out) de cada idoso e multiplica pelo valor por hora dele. Defina o valor e o responsável pagador na ficha do idoso."),
+        pForm, previewBox),
+      h("div", { class: "hc-row hc-between" }, h("h2", {}, "Faturas"), filter), listBox);
+  }
+
+  // compact: na lista, só o próximo passo (emitir ou, no sandbox, simular); o resto fica na página da fatura.
+  function invoiceActions(i, reload, st, compact = false) {
+    const asaasOn = st.connected;
+    const out = [];
+    const done = () => h("div", { class: "hc-row" }, out);
+    if (["draft", "unknown"].includes(i.status)) {
+      out.push(btn(asaasOn ? "Emitir cobrança" : "Emitir (manual)", (e) => {
+        const msg = asaasOn ? `Criar a cobrança de ${money(i.amount_cents)} no Asaas e mandar o link para ${i.payer_name || "a família"}?`
+          : `Marcar a fatura de ${money(i.amount_cents)} como emitida? Sem Asaas, a família paga por fora e você dá baixa.`;
+        if (!window.confirm(msg)) return;
+        act(e.target, () => post(`/api/v1/invoices/${i.id}/issue`).then(reload), asaasOn ? "Cobrança criada e link enviado" : "Fatura emitida");
+      }, "hc-sm"));
+    }
+    if (compact) {
+      if (asaasOn && st.env === "sandbox" && i.provider_id && ["pending", "overdue"].includes(i.status)) {
+        out.push(btn("Simular pagamento", (e) => act(e.target, () => post(`/api/v1/invoices/${i.id}/simulate-payment`).then(reload), "Pagamento simulado no sandbox"), "hc-sm hc-ghost"));
+      }
+      return done();
+    }
+    if (i.invoice_url && ["pending", "overdue"].includes(i.status)) {
+      out.push(h("a", { class: "hc-btn hc-ghost hc-sm", href: i.invoice_url, target: "_blank", rel: "noopener" }, "Link de pagamento"));
+    }
+    if (asaasOn && st.env === "sandbox" && i.provider_id && ["pending", "overdue"].includes(i.status)) {
+      out.push(btn("Simular pagamento", (e) => act(e.target, () => post(`/api/v1/invoices/${i.id}/simulate-payment`).then(reload), "Pagamento simulado no sandbox"), "hc-sm hc-ghost"));
+    }
+    if (["pending", "overdue", "unknown"].includes(i.status)) {
+      out.push(btn("Dar baixa…", (e) => {
+        const reference = window.prompt("Como a família pagou? (ex.: Pix recebido 18/12, comprovante 123)");
+        if (!reference) return;
+        act(e.target, () => post(`/api/v1/invoices/${i.id}/mark-paid`, { reference }).then(reload), "Baixa registrada");
+      }, "hc-sm hc-ghost"));
+    }
+    if (["draft", "pending", "overdue", "unknown"].includes(i.status)) {
+      out.push(btn("Cancelar", (e) => {
+        if (!window.confirm(i.provider_id ? "Cancelar a fatura e apagar a cobrança no Asaas? Os plantões voltam a poder ser faturados." : "Cancelar a fatura? Os plantões voltam a poder ser faturados.")) return;
+        act(e.target, () => post(`/api/v1/invoices/${i.id}/cancel`).then(reload), "Fatura cancelada");
+      }, "hc-sm hc-ghost"));
+    }
+    return done();
+  }
+
+  async function invoice(id) {
+    const [i, st] = await Promise.all([get(`/api/v1/invoices/${id}`), get("/api/v1/billing/status")]);
+    const reload = () => invoice(id);
+    const dl = (pairs) => h("dl", { class: "hc-dl" }, pairs.filter(Boolean).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
+    clear(view, h("p", {}, h("a", { href: "#/pagamentos" }, "← Receber das famílias")),
+      h("div", { class: "hc-row hc-between" }, h("h1", {}, `Fatura de ${i.patient_name}`), invChip(i.status)),
+      i.error ? h("div", { class: "hc-msg hc-err", role: "alert" }, `Último erro do Asaas: ${i.error}`) : null,
+      h("div", { class: "hc-grid" },
+        h("section", { class: "hc-card hc-stack" },
+          h("div", { class: "hc-kpi" }, money(i.amount_cents)),
+          h("div", { class: "hc-muted" }, `${hours(i.minutes)} × ${money(i.hourly_cents)} por hora`),
+          dl([["Período", `${date(i.starts_on)} a ${date(i.ends_on)}`], ["Vencimento", date(i.due_date)],
+            ["Quem paga", i.payer_name || "sem pagador cadastrado"],
+            ["Forma", i.method === "asaas" ? `Asaas${i.billing_type ? ` (${{ PIX: "Pix", BOLETO: "boleto", CREDIT_CARD: "cartão" }[i.billing_type] || i.billing_type})` : ""}` : i.method === "manual" ? "manual" : "ainda não emitida"],
+            i.paid_at ? ["Pago em", dayTime(i.paid_at)] : null,
+            i.net_cents !== null && i.net_cents !== undefined ? ["Líquido (após taxa Asaas)", money(i.net_cents)] : null,
+            i.reference ? ["Referência", i.reference] : null]),
+          invoiceActions(i, reload, st)),
+        i.invoice_url || i.pix_payload ? h("section", { class: "hc-card hc-stack" }, h("h2", {}, "O que a família recebe"),
+          h("p", { class: "hc-small hc-muted" }, "Link enviado pelo WhatsApp e mostrado no portal Eça Família. Na página do Asaas ela escolhe Pix, boleto ou cartão."),
+          i.invoice_url ? h("div", { class: "hc-row" }, h("a", { class: "hc-btn", href: i.invoice_url, target: "_blank", rel: "noopener" }, "Abrir página de pagamento"),
+            btn("Copiar link", () => copy(i.invoice_url, "Link"), "hc-ghost")) : null,
+          i.pix_payload ? h("div", { class: "hc-stack" }, h("span", { class: "hc-small" }, "Pix copia e cola"),
+            h("code", { class: "hc-pix" }, i.pix_payload), btn("Copiar Pix", () => copy(i.pix_payload, "Pix"), "hc-ghost hc-sm")) : null) : null),
+      h("h2", {}, "Plantões nesta fatura"),
+      table(["Plantão", "Quem cuidou", "Horas", "Valor"], i.items.map((it) => h("tr", {},
+        h("td", {}, range(it.starts_at, it.ends_at)), h("td", {}, it.caregiver_name || ""), h("td", { class: "hc-mono" }, hours(it.minutes)), h("td", { class: "hc-mono" }, money(it.amount_cents))))));
+  }
+
+  // ------------------------------------------------------------------ pagamentos: pagar os cuidadores
   async function payments() {
     const [pending, disputes] = await Promise.all([get("/api/v1/pay-items?status=pending"), get("/api/v1/disputes?open=1")]);
     const periods = IS_ADMIN ? await get("/api/v1/pay-periods") : [];
@@ -589,7 +797,7 @@
       h("button", { class: "hc-btn", type: "submit" }, "Criar período"));
     newPeriod.addEventListener("submit", (e) => { e.preventDefault(); act(newPeriod.querySelector("button"), async () => { const p = await post("/api/v1/pay-periods", formData(newPeriod)); location.hash = `#/periodo/${p.id}`; }, "Período criado"); });
 
-    clear(view, h("h1", {}, "Pagamentos"),
+    clear(view, h("h1", {}, "Pagamentos"), payTabs("out"),
       h("ol", { class: "hc-steps" },
         h("li", { class: pending.length ? "hc-step-now" : "" }, h("strong", {}, "1. Aprovar"), h("span", { class: "hc-small" }, "Confira os plantões realizados abaixo e aprove.")),
         h("li", {}, h("strong", {}, "2. Fechar o período"), h("span", { class: "hc-small" }, "Crie o período (ex.: a quinzena), abra e feche: os aprovados entram nele.")),
@@ -644,7 +852,7 @@
       if (!list.length) throw new Error("nenhum valor para pagar");
       await post(`/api/v1/pay-periods/${id}/payouts`, { payouts: list }); period(id);
     }, "Pagamentos criados"));
-    clear(view, h("p", {}, h("a", { href: "#/pagamentos" }, "← Pagamentos")),
+    clear(view, h("p", {}, h("a", { href: "#/repasses" }, "← Pagar os cuidadores")),
       h("div", { class: "hc-row hc-between" }, h("h1", {}, `Período ${date(p.starts_on)} a ${date(p.ends_on)}`), chip(p.status === "open" ? "pending" : "approved", STATUS[p.status])),
       p.status === "open" ? h("div", { class: "hc-msg hc-warn" }, "Período aberto. Ao fechar, entram os plantões aprovados com início nessas datas.", h("div", {}, close)) : null,
       d.caregivers.length ? table(["Cuidador", "Plantões", "Horas", "Remuneração", "Férias + 1/3", "13º", "DSR", "Bruto", "Pix", "Líquido da folha"], rows) : empty("Nenhum plantão no período ainda."),
