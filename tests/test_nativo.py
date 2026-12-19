@@ -48,6 +48,12 @@ def test_review_sign_in_opens_demo_caregiver_with_shift_now(app, api, db, team, 
     # Entrar de novo mantém o plantão em andamento.
     assert c.post("/app/revisao", json={"code": "ECA-REVIEW-2026"}).status_code == 200
     assert c.get("/api/v1/my/today").json["current"]["id"] == sid
+    # Depois do check-out, a entrada seguinte traz um plantão novo, pronto para o check-in.
+    assert c.post(f"/api/v1/shifts/{sid}/check-out", json={}).status_code == 200
+    assert c.post("/app/revisao", json={"code": "ECA-REVIEW-2026"}).status_code == 200
+    again = c.get("/api/v1/my/today").json["current"]
+    assert again and again["id"] != sid and again["status"] == "confirmed"
+    assert c.post(f"/api/v1/shifts/{again['id']}/check-in", json={}).status_code == 200
 
 
 def test_review_sign_in_needs_the_demo_account(app, db, agency, monkeypatch):

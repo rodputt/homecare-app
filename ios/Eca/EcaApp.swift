@@ -26,6 +26,7 @@ struct RootView: View {
                 WebPageView(page: model.page)
                 if !model.tabs.isEmpty { TabBar() }
             }
+            .ignoresSafeArea(.keyboard)   // o teclado cobre as abas; a web view cuida do próprio espaço
             if !model.started && model.page.failure == nil {
                 StartingView().transition(.opacity)
             }

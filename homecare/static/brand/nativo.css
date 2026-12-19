@@ -4,6 +4,10 @@
 .hc-nativo .hc-app { padding-bottom: var(--hc-space-6); }
 .hc-nativo { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; overscroll-behavior-y: none; }
 .hc-nativo .hc-doc-foot { margin-bottom: var(--hc-space-6); }
+/* Abaixo de 16px o iPhone dá zoom na página ao tocar no campo, e o zoom fica. */
+.hc-nativo input, .hc-nativo select, .hc-nativo textarea { font-size: 16px; }
+/* O iPhone desenha a própria caixa de marcar; a borda e o respiro dos campos de texto cortam o contorno dela. */
+.hc-nativo input[type="checkbox"], .hc-nativo input[type="radio"] { width: 22px; height: 22px; min-height: 0; padding: 0; border: 0; background: none; flex: none; }
 .hc-review { margin-top: var(--hc-space-4); }
 .hc-review summary { cursor: pointer; text-align: center; }
 .hc-review form { margin-top: var(--hc-space-3); }

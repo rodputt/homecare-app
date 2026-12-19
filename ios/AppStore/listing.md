@@ -90,15 +90,14 @@ Primeira versão da Eça para iPhone.
 ## Capturas de tela
 
 Só iPhone (o projeto é `TARGETED_DEVICE_FAMILY = 1`; no iPad roda em tamanho de iPhone, sem capturas de iPad).
-A Apple pede o conjunto de 6,9 polegadas, 1320 x 2868, que o simulador do iPhone 17 Pro Max produz. Tire com a
-conta de revisão (dados fictícios), nesta ordem:
+A Apple pede o conjunto de 6,9 polegadas, 1320 x 2868. Prontas em `screenshots/`, tiradas em 19/12/2026 no
+simulador do iPhone 17 Pro Max, só com dados fictícios. Suba nesta ordem:
 
-1. Hoje, com o plantão em andamento e as tarefas.
-2. Check-in feito (o cartão do plantão com o horário do check-in).
-3. Agenda da semana.
-4. Ganhos.
-5. Família: o dia da Dona Lúcia (entre com a conta da família no modo demonstração do site, ou peça ao
-   coordenador uma conta de família).
+1. `1-hoje.png`: plantão em andamento, com o horário do check-in e as tarefas.
+2. `2-check-in.png`: o próximo plantão, o botão de check-in e os convites.
+3. `3-agenda.png`: a semana.
+4. `4-ganhos.png`: valores e plantões.
+5. `5-familia.png`: o dia da Dona Lúcia, visto pela família.
 
 Deixe a tela de entrada de fora: a Apple quer o app em uso.
 
@@ -218,7 +217,7 @@ The terms tell people to call 192 (ambulance) in an emergency.
 4. **Registro na Apple**: o App ID `com.puttideas.eca` e o registro no App Store Connect (só pelo site da Apple).
 5. **Build**: `scripts/release.sh` no Mac (com a chave da API, como no AFK). Suba o build, espere processar,
    ligue-o à versão.
-6. **Capturas de tela** de 6,9 polegadas (ver acima).
+6. **Capturas de tela**: prontas em `screenshots/` (ver acima).
 7. **Liberação manual**: escolha "Manually release this version", para a data ser sua.
 8. **iPhone de verdade pelo TestFlight**: check-in com localização, app em segundo plano durante o plantão
    (o indicador azul deve aparecer) e check-out. No simulador isso não se testa direito.
