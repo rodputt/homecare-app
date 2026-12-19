@@ -1,7 +1,9 @@
 # Templates de WhatsApp para aprovar na Meta
 
 Fora da janela de 24 horas depois da última mensagem da pessoa, o WhatsApp só entrega **templates
-aprovados**. Cadastre estes no WhatsApp Manager (idioma `pt_BR`), com os nomes exatos abaixo. Dentro da
+aprovados**. Os modelos estão definidos em `homecare/wa_templates.py` e são cadastrados pela API:
+`python -m homecare.wa_templates --sync` (no Heroku: More > Run console). Sem `--sync`, o comando só mostra o
+status de cada um na Meta. Precisa de `WA_TOKEN` permanente e `WA_WABA_ID`. A tabela abaixo é um resumo. Dentro da
 janela, o app manda o mesmo conteúdo como texto com botões, sem custo de template.
 
 Os botões são de **resposta rápida**; o app preenche o payload de cada um no envio.
@@ -27,6 +29,7 @@ fingir respostas pelo simulador `POST /api/v1/whatsapp/simulate`.
 | --- | --- |
 | `WA_TOKEN` | Token permanente do usuário do sistema (Business Manager). Sem ele, modo simulado. |
 | `WA_PHONE_ID` | ID do número no WhatsApp Cloud API. |
+| `WA_WABA_ID` | ID da conta do WhatsApp Business (para cadastrar os modelos). |
 | `WA_SECRET` | App secret da Meta, para conferir a assinatura do webhook. |
 | `WA_VERIFY_TOKEN` | Texto qualquer, igual ao informado na configuração do webhook. |
 | `WA_MODE` | `pilot` (padrão: só números em `WA_ALLOWED_PEERS`) ou `public`. |
