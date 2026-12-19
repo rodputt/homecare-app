@@ -74,4 +74,8 @@ def create_app(config: dict | None = None) -> Flask:
     def _api_error(exc: ApiError):
         return exc.response()
 
+    @app.errorhandler(413)
+    def _too_large(_exc):
+        return ApiError(413, "Arquivo grande demais. Envie uma foto de até 10 MB.").response()
+
     return app

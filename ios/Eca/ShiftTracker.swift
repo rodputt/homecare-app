@@ -83,6 +83,7 @@ final class ShiftTracker: NSObject, CLLocationManagerDelegate {
         Self.request("POST", "/api/v1/my/location", body: [
             "lat": here.coordinate.latitude, "lng": here.coordinate.longitude,
             "accuracy": Int(here.horizontalAccuracy.rounded()),
+            "shift": true,   // só o plantão: não liga o compartilhamento do Perfil
         ]) { [weak self] status, _ in
             if status == 401 || status == 403 { self?.stop() }
             UIApplication.shared.endBackgroundTask(task)

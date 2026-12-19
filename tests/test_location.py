@@ -119,3 +119,19 @@ def test_whatsapp_location_without_shift_updates_live(api, db, team):
     assert cg["last_source"] == "whatsapp" and cg["last_seen_at"] is not None
     rows = api.get(f"/patients/{team['pid']}/nearby").json["caregivers"]
     assert rows[0]["distance_from"] == "live" and rows[0]["live_source"] == "whatsapp"
+
+
+def test_shift_tracking_does_not_turn_sharing_on(app, api, db, team):
+    """O app acompanha só o plantão: não liga o compartilhamento e, fora do plantão, o servidor recusa."""
+    from tests.conftest import Api
+    sid = extra_shift(api, team["pid"], timedelta(minutes=5))
+    assert api.post(f"/shifts/{sid}/assign", {"caregiver_id": team["ana"], "confirmed": True}).status_code == 200
+    ana = Api(app.test_client()).login(team["ana"])
+    here = {"lat": HOME[0], "lng": HOME[1], "accuracy": 10, "shift": True}
+    assert ana.post("/my/location", here).status_code == 403            # antes do check-in
+    assert ana.post(f"/shifts/{sid}/check-in", {}).status_code == 200
+    r = ana.post("/my/location", here)
+    assert r.status_code == 200 and r.json["share_location"] is False and r.json["fresh"]
+    assert ana.post(f"/shifts/{sid}/check-out", {}).status_code == 200
+    assert ana.post("/my/location", here).status_code == 403            # depois do check-out
+    assert ana.get("/my/location").json["share_location"] is False

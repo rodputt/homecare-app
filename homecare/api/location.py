@@ -41,8 +41,13 @@ def my_location():
 @api.post("/my/location")
 @require_role("caregiver")
 def post_my_location():
-    """O app manda {"lat", "lng", "accuracy"} enquanto o cuidador deixa o compartilhamento ligado."""
-    f = Fields(body())
+    """O app manda {"lat", "lng", "accuracy"} enquanto o cuidador deixa o compartilhamento ligado.
+
+    Com "shift": true é o app nativo acompanhando o plantão em andamento (ios/Eca/ShiftTracker.swift): só vale
+    do check-in ao check-out e não liga o compartilhamento, que é uma escolha da pessoa no Perfil."""
+    data = body()
+    on_shift = data.get("shift") is True
+    f = Fields(data)
     f.number("lat", lo=-90, hi=90)
     f.number("lng", lo=-180, hi=180)
     f.integer("accuracy", lo=0, hi=100_000)
@@ -53,10 +58,15 @@ def post_my_location():
     me_ = current()
     with get_db().connection() as conn, conn.cursor() as cur:
         before = _sharing(cur, me_["id"])
-        cur.execute("UPDATE caregivers SET share_location = true WHERE user_id = %s", (me_["id"],))
+        if on_shift:
+            cur.execute("SELECT 1 FROM shifts WHERE caregiver_id = %s AND status = 'in_progress' LIMIT 1", (me_["id"],))
+            if cur.fetchone() is None:
+                raise ApiError(403, "sem plantão em andamento")   # o app para de enviar
+        else:
+            cur.execute("UPDATE caregivers SET share_location = true WHERE user_id = %s", (me_["id"],))
         care.update_live_location(cur, me_["id"], f.out["lat"], f.out["lng"], source="app",
                                   accuracy_m=f.out.get("accuracy"))
-        if not before["share_location"]:
+        if not on_shift and not before["share_location"]:
             audit(cur, me_["agency_id"], me_["id"], "location:share_on", "caregivers", me_["id"])
         return jsonify(to_json(_sharing(cur, me_["id"])))
 

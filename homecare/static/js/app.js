@@ -128,7 +128,8 @@
       }));
     }
     const note = h("textarea", { name: "body", placeholder: "Como foi? Alimentação, humor, remédios…", "aria-label": "Nota" });
-    const photo = h("input", { type: "file", name: "photo", accept: "image/*", capture: "environment", "aria-label": "Foto" });
+    // Sem HEIC na lista, o iPhone converte a foto para JPEG antes de enviar.
+    const photo = h("input", { type: "file", name: "photo", accept: "image/jpeg,image/png,image/webp", capture: "environment", "aria-label": "Foto" });
     const sendNote = btn("Salvar nota", (e) => act(e.target, async () => {
       if (!note.value.trim() && !photo.files.length) throw new Error("escreva a nota ou escolha uma foto");
       if (photo.files.length) {

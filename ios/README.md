@@ -46,7 +46,7 @@ Para apontar para um Flask local, troque `ECA_BASE_URL` no projeto (por exemplo 
 
 | Campo | Valor | Nota |
 |---|---|---|
-| Bundle ID | `com.puttideas.eca` | Permanente depois que o registro na App Store existir |
+| Bundle ID | `com.somoseca.app` | Permanente depois que o registro na App Store existir |
 | Time | `A6XSGA9V3N` | O mesmo do Tolmi e do AFK (conta do Rodrigo Amaral) |
 | Nome na tela inicial | Eça | Na loja: Eça Home Care |
 | Versão | 1.0.0 (1) | Suba o número do build antes de cada envio |
