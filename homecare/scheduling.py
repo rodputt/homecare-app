@@ -13,7 +13,16 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-CATEGORIES = ("cuidador", "tecnico_enfermagem", "enfermeiro")
+CATEGORIES = ("cuidador", "tecnico_enfermagem", "enfermeiro", "diarista")
+
+# Linha de serviço de cada categoria: o mesmo motor atende cuidado (Eça Home Care) e limpeza (Eça Cleaner).
+LINE_OF = {"cuidador": "care", "tecnico_enfermagem": "care", "enfermeiro": "care", "diarista": "cleaning"}
+LINES = ("care", "cleaning")
+CARE_CATEGORIES = tuple(c for c in CATEGORIES if LINE_OF[c] == "care")
+
+# Limpeza: diarista que vai mais de 2 dias por semana na mesma casa pode virar empregada doméstica
+# daquela casa (LC 150/2015, art. 1º). O motor bloqueia o 3º dia; o admin só passa com motivo.
+MAX_CLEANING_DAYS_PER_HOME = 2
 
 # Quem pode atender cada categoria de plantão. Técnico pode cobrir plantão de cuidador; enfermeiro cobre
 # plantão de técnico. O inverso nunca: cuidador não executa atividade de enfermagem.
@@ -21,6 +30,8 @@ CAN_COVER: dict[str, frozenset[str]] = {
     "cuidador": frozenset({"cuidador", "tecnico_enfermagem"}),
     "tecnico_enfermagem": frozenset({"tecnico_enfermagem", "enfermeiro"}),
     "enfermeiro": frozenset({"enfermeiro"}),
+    # Limpeza é outra linha: só diarista faz visita de limpeza, e diarista nunca entra em plantão de cuidado.
+    "diarista": frozenset({"diarista"}),
 }
 
 
@@ -117,6 +128,8 @@ class CandidateInfo:
     # Plantões já atribuídos (não cancelados) perto do plantão analisado: (início, fim).
     shifts: list[tuple[datetime, datetime]] = field(default_factory=list)
     past_visits_to_patient: int = 0
+    # Dias (data local) em que ele já vai à mesma casa na semana do plantão analisado.
+    days_at_patient: set[date] = field(default_factory=set)
 
 
 @dataclass
@@ -216,7 +229,7 @@ def workday_cluster(intervals: list[tuple[datetime, datetime]], min_rest: int) -
 def check_candidate(shift: ShiftInfo, c: CandidateInfo, tz: ZoneInfo) -> Verdict:
     blockers: list[str] = []
     if not c.active:
-        blockers.append("cuidador inativo")
+        blockers.append("cuidador inativo" if shift.required_category != "diarista" else "diarista inativa")
     if c.category not in CAN_COVER.get(shift.required_category, frozenset()):
         blockers.append(f"categoria {c.category} não atende plantão de {shift.required_category}")
     for t0, t1 in c.time_off:
@@ -227,6 +240,11 @@ def check_candidate(shift: ShiftInfo, c: CandidateInfo, tz: ZoneInfo) -> Verdict
         if overlaps(shift.starts_at, shift.ends_at, a0, a1):
             blockers.append("já tem plantão no mesmo horário")
             break
+    if LINE_OF.get(shift.required_category) == "cleaning":
+        days = c.days_at_patient | {shift.starts_at.astimezone(tz).date()}
+        if len(days) > MAX_CLEANING_DAYS_PER_HOME:
+            blockers.append(f"seria o {len(days)}º dia na mesma casa nesta semana (acima de "
+                            f"{MAX_CLEANING_DAYS_PER_HOME} dias pode virar vínculo de doméstica)")
     if not fits_availability(c.availability, shift.starts_at, shift.ends_at, tz):
         blockers.append("fora da disponibilidade cadastrada")
 
@@ -263,7 +281,8 @@ def score(v: Verdict, shift: ShiftInfo, c: CandidateInfo) -> None:
     s = 0.0
     if shift.preferred_caregiver_id == c.caregiver_id:
         s += 1000
-        v.reasons.append("cuidador preferido do idoso")
+        v.reasons.append("preferido do cliente" if LINE_OF.get(shift.required_category) == "cleaning"
+                         else "cuidador preferido do idoso")
     if c.past_visits_to_patient:
         s += min(c.past_visits_to_patient, 10) * 10
         v.reasons.append(f"já atendeu o idoso {c.past_visits_to_patient}x")

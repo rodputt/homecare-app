@@ -15,7 +15,7 @@ from ..http import to_json
 from ..shifts import agency_tz, local_midnight
 from . import api
 
-CATEGORIES = ("cuidador", "tecnico_enfermagem", "enfermeiro")
+from ..scheduling import CATEGORIES, LINES  # noqa: E402
 COVERED = ("confirmed", "in_progress", "completed", "approved", "paid")
 
 
@@ -68,7 +68,7 @@ def _team(cur, agency_id: int, now: datetime, tz) -> dict:
 def _patients(cur, agency_id: int, today) -> dict:
     cur.execute(
         """
-        SELECT p.id, p.name, p.status,
+        SELECT p.id, p.name, p.status, p.service_line,
                EXISTS (SELECT 1 FROM care_plans cp WHERE cp.patient_id = p.id AND cp.valid_from <= %(d)s
                        AND (cp.valid_to IS NULL OR cp.valid_to >= %(d)s)) AS has_plan
           FROM patients p WHERE p.agency_id = %(ag)s ORDER BY p.name
@@ -79,6 +79,7 @@ def _patients(cur, agency_id: int, today) -> dict:
         "total": len(rows),
         "by_status": {s: sum(1 for r in rows if r["status"] == s) for s in ("active", "paused", "discharged")},
         "without_plan": [{"id": r["id"], "name": r["name"]} for r in active if not r["has_plan"]],
+        "active_by_line": {line: sum(1 for r in active if r["service_line"] == line) for line in LINES},
     }
 
 

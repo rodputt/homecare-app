@@ -83,9 +83,28 @@ def payer_problem(payer: dict | None) -> str | None:
     return None
 
 
+def price(patient: dict, shifts: list[dict]) -> dict:
+    """Quanto cobrar: por visita quando o cliente tem preço por visita (limpeza), senão por hora realizada."""
+    minutes = sum(s["minutes"] for s in shifts)
+    visit = patient.get("billing_visit_cents")
+    if visit:
+        return {"minutes": minutes, "visits": len(shifts), "visit_cents": visit, "hourly_cents": None,
+                "amount_cents": len(shifts) * visit, "per_shift": lambda s: visit}
+    rate = patient.get("billing_hourly_cents")
+    return {"minutes": minutes, "visits": None, "visit_cents": None, "hourly_cents": rate,
+            "amount_cents": round(minutes * (rate or 0) / 60), "per_shift": lambda s: round(s["minutes"] * (rate or 0) / 60)}
+
+
+def no_price_problem(patient: dict) -> str | None:
+    if patient.get("billing_visit_cents") or patient.get("billing_hourly_cents"):
+        return None
+    return "sem valor por visita" if patient.get("service_line") == "cleaning" else "sem valor por hora"
+
+
 def preview(cur: Any, agency_id: int, starts_on: date, ends_on: date) -> list[dict]:
     """O que cada família deve no período: plantões ainda não faturados x valor/hora do idoso."""
-    cur.execute("SELECT id, name, billing_hourly_cents, status FROM patients WHERE agency_id = %s "
+    cur.execute("SELECT id, name, billing_hourly_cents, billing_visit_cents, service_line, status FROM patients "
+                "WHERE agency_id = %s "
                 "ORDER BY name", (agency_id,))
     patients = cur.fetchall()
     by_patient: dict[int, list[dict]] = {}
@@ -99,13 +118,13 @@ def preview(cur: Any, agency_id: int, starts_on: date, ends_on: date) -> list[di
         existing = cur.fetchone()
         if not shifts and not existing:
             continue
-        minutes = sum(s["minutes"] for s in shifts)
-        rate = p["billing_hourly_cents"]
+        pr = price(p, shifts)
         payer = _payer(cur, p["id"])
         out.append({
-            "patient_id": p["id"], "patient_name": p["name"], "shifts": len(shifts), "minutes": minutes,
-            "hourly_cents": rate, "amount_cents": round(minutes * (rate or 0) / 60),
-            "payer_name": payer and payer["name"], "problem": ("sem valor por hora" if not rate else payer_problem(payer)),
+            "patient_id": p["id"], "patient_name": p["name"], "service_line": p["service_line"],
+            "shifts": len(shifts), "minutes": pr["minutes"],
+            "hourly_cents": pr["hourly_cents"], "visit_cents": pr["visit_cents"], "amount_cents": pr["amount_cents"],
+            "payer_name": payer and payer["name"], "problem": no_price_problem(p) or payer_problem(payer),
             "invoice": existing,
         })
     return out
@@ -117,14 +136,14 @@ def create_draft(cur: Any, agency_id: int, patient_id: int, starts_on: date, end
     patient = cur.fetchone()
     if patient is None:
         raise ApiError(404, "idoso não encontrado")
-    if not patient["billing_hourly_cents"]:
-        raise ApiError(422, f"{patient['name']}: defina o valor por hora cobrado da família")
+    if no_price_problem(patient):
+        what = "por visita" if patient["service_line"] == "cleaning" else "por hora"
+        raise ApiError(422, f"{patient['name']}: defina o valor {what} cobrado do cliente")
     shifts = _billable(cur, agency_id, starts_on, ends_on, patient_id)
     if not shifts:
         raise ApiError(409, f"{patient['name']}: nenhum plantão realizado e ainda não cobrado no período")
-    rate = patient["billing_hourly_cents"]
-    minutes = sum(s["minutes"] for s in shifts)
-    amount = round(minutes * rate / 60)
+    pr = price(patient, shifts)
+    minutes, amount = pr["minutes"], pr["amount_cents"]
     if amount <= 0:
         raise ApiError(409, "valor zero: confira os horários de check-in e check-out")
     payer = _payer(cur, patient_id)
@@ -134,12 +153,14 @@ def create_draft(cur: Any, agency_id: int, patient_id: int, starts_on: date, end
         raise ApiError(409, f"{patient['name']}: já existe fatura neste período")
     cur.execute(
         "INSERT INTO invoices (agency_id, patient_id, payer_contact_id, starts_on, ends_on, minutes, hourly_cents, "
-        "amount_cents, due_date, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *",
-        (agency_id, patient_id, payer and payer["id"], starts_on, ends_on, minutes, rate, amount, due_date, actor["id"]))
+        "visits, visit_cents, amount_cents, due_date, created_by) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *",
+        (agency_id, patient_id, payer and payer["id"], starts_on, ends_on, minutes, pr["hourly_cents"] or 0,
+         pr["visits"], pr["visit_cents"], amount, due_date, actor["id"]))
     inv = cur.fetchone()
     for s in shifts:
         cur.execute("INSERT INTO invoice_items (invoice_id, shift_id, minutes, amount_cents) VALUES (%s, %s, %s, %s)",
-                    (inv["id"], s["shift_id"], s["minutes"], round(s["minutes"] * rate / 60)))
+                    (inv["id"], s["shift_id"], s["minutes"], pr["per_shift"](s)))
     audit(cur, agency_id, actor["id"], "invoice:create", "invoices", inv["id"], after=inv)
     return inv
 
@@ -169,8 +190,10 @@ def notify_family(cur: Any, inv: dict) -> None:
     cur.execute("SELECT name FROM agencies WHERE id = %s", (inv["agency_id"],))
     agency = cur.fetchone()["name"]
     link = inv.get("invoice_url") or "o portal da família"
+    service = (f"{inv['visits']} {'visita' if inv['visits'] == 1 else 'visitas'} de limpeza" if inv.get("visits")
+               else f"{inv['minutes'] / 60:.1f}h de cuidado")
     text = (f"Olá! A fatura de {inv['patient_name']} na {agency} está disponível: {brl(inv['amount_cents'])}, "
-            f"{inv['minutes'] / 60:.1f}h de cuidado, vencimento {inv['due_date'].strftime('%d/%m/%Y')}.\n"
+            f"{service}, vencimento {inv['due_date'].strftime('%d/%m/%Y')}.\n"
             f"Pague por Pix, boleto ou cartão: {link}").replace(".0h", "h")
     enqueue(cur, phone=inv["payer_phone"], kind="invoice", agency_id=inv["agency_id"],
             params={"text": text, "patient": inv["patient_name"], "amount": brl(inv["amount_cents"]),

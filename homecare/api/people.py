@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 import psycopg
-from flask import jsonify
+from flask import jsonify, request
 
 from heroku_app import get_db
 
@@ -12,7 +12,7 @@ from .. import geo
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
-from ..scheduling import fmt_hhmm
+from ..scheduling import LINES, fmt_hhmm
 from . import api
 
 EMPLOYMENT = ("clt_intermitente", "clt", "autonomo")
@@ -254,7 +254,7 @@ def add_time_off(cid: int):
 # --------------------------------------------------------------------------- idosos
 
 PATIENT_COLS = ("name", "birth_date", "cpf", "address", "lat", "lng", "geo_source", "care_level", "notes", "status",
-                "billing_hourly_cents")
+                "billing_hourly_cents", "service_line", "billing_visit_cents")
 
 
 def _patient_fields(f: Fields, *, creating: bool) -> None:
@@ -267,8 +267,10 @@ def _patient_fields(f: Fields, *, creating: bool) -> None:
     f.text("care_level", max_len=60)
     f.text("notes", max_len=2000)
     f.choice("status", ("active", "paused", "discharged"))
-    if current()["role"] == "admin":  # valor por hora cobrado da família: só o admin mexe em dinheiro
+    f.choice("service_line", LINES)  # cuidado (Eça Home Care) ou limpeza (Eça Cleaner)
+    if current()["role"] == "admin":  # valor cobrado do cliente: só o admin mexe em dinheiro
         f.integer("billing_hourly_cents", lo=0, hi=100_000_00)
+        f.integer("billing_visit_cents", lo=0, hi=100_000_00)
 
 
 def _get_patient(cur: Any, agency_id: int, pid: int) -> dict:
@@ -286,8 +288,12 @@ def _get_patient(cur: Any, agency_id: int, pid: int) -> dict:
 @api.get("/patients")
 @require_role(*STAFF)
 def list_patients():
-    rows = get_db().query("SELECT * FROM patients WHERE agency_id = %s ORDER BY status, name",
-                          (current()["agency_id"],))
+    """?line=care|cleaning filtra pela linha de serviço."""
+    line = request.args.get("line")
+    if line and line not in LINES:
+        raise ApiError(422, "line deve ser care ou cleaning")
+    rows = get_db().query("SELECT * FROM patients WHERE agency_id = %s AND (%s::text IS NULL OR service_line = %s) "
+                          "ORDER BY status, name", (current()["agency_id"], line, line))
     return jsonify(to_json(rows))
 
 
@@ -329,6 +335,11 @@ def update_patient(pid: int):
     me_ = current()
     with get_db().connection() as conn, conn.cursor() as cur:
         before = _get_patient(cur, me_["agency_id"], pid)
+        if f.out.get("service_line", before["service_line"]) != before["service_line"]:
+            cur.execute("SELECT 1 FROM shifts WHERE patient_id = %s AND starts_at > now() "
+                        "AND status NOT IN ('cancelled', 'no_show') LIMIT 1", (pid,))
+            if cur.fetchone():
+                raise ApiError(409, "há plantões ou visitas futuras na agenda: encerre o plano antes de trocar o serviço")
         cur.execute(f"UPDATE patients SET {', '.join(k + ' = %s' for k in f.out)}, updated_at = now() "
                     "WHERE id = %s", [*f.out.values(), pid])
         after = _get_patient(cur, me_["agency_id"], pid)
