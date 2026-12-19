@@ -12,7 +12,7 @@ Os blocos cercados são o que se cola. `python3 scripts/check_listing.py` confer
 |---|---|---|
 | Name | `Eça Home Care` | 30 |
 | Subtitle | `Plantões e cuidado em casa` | 30 |
-| Bundle ID | `com.puttideas.eca` | **Você**: confirme antes de criar o registro; depois não muda |
+| Bundle ID | `com.somoseca.app` | Escolhido pelo Rodrigo em 19/12/2026; não muda depois de criado |
 | SKU | `eca-homecare-ios` | |
 | Idioma principal | Português (Brasil) | |
 | Categoria principal | Medicina (Medical) | |
@@ -214,7 +214,7 @@ The terms tell people to call 192 (ambulance) in an emergency.
    termos e na privacidade).
 3. **Conta da revisão**: a cuidadora Ana do `seed.py` (`ana@homecare.test`). Já existe no Heroku. Confira que
    a entrada com o código abre a Ana com um plantão agora.
-4. **Registro na Apple**: o App ID `com.puttideas.eca` e o registro no App Store Connect (só pelo site da Apple).
+4. **Registro na Apple**: o App ID `com.somoseca.app` e o registro no App Store Connect (só pelo site da Apple).
 5. **Build**: `scripts/release.sh` no Mac (com a chave da API, como no AFK). Suba o build, espere processar,
    ligue-o à versão.
 6. **Capturas de tela**: prontas em `screenshots/` (ver acima).

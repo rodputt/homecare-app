@@ -27,6 +27,8 @@ def test_app_mode_hides_google_demo_and_web_tabbar(app, db, monkeypatch):
     native = c.get("/entrar", headers=APP_UA).get_data(as_text=True)
     assert "demo-box" not in native and "review-form" in native
     assert "hc-nativo" in native and "nativo.js" in native and "nativo.css" in native
+    android = c.get("/entrar", headers={"User-Agent": "Mozilla/5.0 (Linux; Android 15) wv EcaApp-Android/1.0.0"})
+    assert "review-form" in android.get_data(as_text=True)
 
 
 def test_review_sign_in_opens_demo_caregiver_with_shift_now(app, api, db, team, monkeypatch):
