@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from datetime import timedelta
 
-from flask import Flask
+from flask import Flask, redirect, request
 
 from google_login import GoogleLogin
 from heroku_app import HerokuApp
@@ -54,6 +54,19 @@ def create_app(config: dict | None = None) -> Flask:
     app.register_blueprint(accounts_bp)
     app.register_blueprint(webhook)
     app.register_blueprint(asaas_webhook)
+
+    # Domínio próprio: com CANONICAL_HOST (ex.: somoseca.com), www e o endereço herokuapp.com redirecionam
+    # para ele. Webhooks (Meta, Asaas) e /healthz ficam de fora: um redirect quebraria o POST deles.
+    canonical = os.environ.get("CANONICAL_HOST", "").strip().lower()
+
+    @app.before_request
+    def _canonical_host():
+        if not canonical or request.host.lower() == canonical:
+            return None
+        if request.path.startswith("/webhooks/") or request.path == "/healthz":
+            return None
+        url = f"https://{canonical}{request.full_path if request.query_string else request.path}"
+        return redirect(url, code=301 if request.method in ("GET", "HEAD") else 308)
 
     @app.errorhandler(ApiError)
     def _api_error(exc: ApiError):
