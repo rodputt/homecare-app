@@ -108,9 +108,9 @@ body.hc {
 .hc-grid { display: grid; gap: var(--hc-space-3); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .hc-grid.hc-stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .hc-stack > * + * { margin-top: var(--hc-space-4); }
-.hc-main > * + *, .hc-app > * + * { margin-top: var(--hc-space-4); }
-.hc-main > h2, .hc-app > h2 { margin-top: var(--hc-space-6); }
-.hc-main > h1 + *, .hc-app > h1 + * { margin-top: var(--hc-space-5); }
+.hc .hc-main > * + *, .hc .hc-app > * + * { margin-top: var(--hc-space-4); }
+.hc .hc-main > h2, .hc .hc-app > h2 { margin-top: var(--hc-space-6); }
+.hc .hc-main > h1 + *, .hc .hc-app > h1 + * { margin-top: var(--hc-space-5); }
 
 /* Cabeçalho do painel: branco, preso no topo, a marca e os endereços em texto. */
 .hc-header {
@@ -509,3 +509,109 @@ body.hc-line-cleaning .hc-tabbar a[aria-current="page"] { background: var(--hc-c
 .hc details .hc-rowlink { background: var(--hc-surface); }
 .hc .hc-card .hc-btn.hc-block:not(:first-child) { margin-top: var(--hc-space-4); }
 .hc .hc-decide > .hc-btn.hc-block, .hc .hc-decide > .hc-btn { margin-top: 0; }
+
+/* ==========================================================================
+   Ícones e menos texto (Rodrigo, 19/12/2026: "quanto mais ícones e menos texto melhor, só as palavras que
+   realmente importam"). Ícones de traço fino, sem cor própria (HC.icon). Ícone sem palavra só quando a ação é
+   óbvia, e então com aria-label.
+   ========================================================================== */
+.hc-ic { display: inline-block; flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -4px; }
+.hc .hc-btn > .hc-ic { width: 20px; height: 20px; margin-left: -4px; }
+.hc .hc-btn.hc-sm > .hc-ic { width: 17px; height: 17px; }
+/* Linha curta com ícone na frente. */
+.hc-meta { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.hc-meta > .hc-ic { margin-top: 2px; color: var(--hc-muted); }
+.hc-meta > span { min-width: 0; overflow-wrap: anywhere; }
+.hc-metas { display: grid; gap: 6px; }
+.hc-metas-row { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.hc-card > .hc-metas { margin-top: var(--hc-space-3); }
+.hc-card > .hc-metas + * { margin-top: var(--hc-space-5); }
+h3.hc-meta { align-items: center; margin-top: var(--hc-space-5); }
+h3.hc-meta > .hc-ic { margin-top: 0; color: var(--hc-text); }
+/* Cartão só com uma linha de estado (nada agora). */
+.hc-card.hc-quiet { display: grid; gap: 8px; padding: 18px 20px; background: var(--hc-mist); color: var(--hc-muted); }
+.hc-card.hc-quiet .hc-meta:first-child { color: var(--hc-text); font-weight: 500; }
+/* Título de seção com a contagem numa bolinha preta. */
+.hc-sechead { display: flex; align-items: center; gap: 8px; }
+.hc-count { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; padding: 0 .45em; font-size: var(--hc-step--1); font-weight: 600; color: var(--hc-surface); background: var(--hc-text); border-radius: var(--hc-radius-pill); }
+/* Dois botões lado a lado: a outra escolha à esquerda, o próximo passo à direita. */
+.hc-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: var(--hc-space-3); }
+.hc .hc-pair > .hc-btn { width: 100%; min-height: 54px; padding-inline: 12px; }
+.hc-card > .hc-pair { margin-top: var(--hc-space-5); }
+/* Um ajuste: ícone, nome e estado, e o botão à direita. */
+.hc-setting { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.hc-setting-ic { display: grid; place-items: center; width: 44px; height: 44px; background: var(--hc-mist); border-radius: 14px; }
+.hc-setting-ic > .hc-ic { width: 22px; height: 22px; }
+.hc-setting strong { display: block; font-weight: 600; }
+.hc-setting .hc-live, .hc-setting .hc-small { margin: 0; }
+.hc .hc-card > .hc-setting + p { margin-top: var(--hc-space-3); }
+/* Botão só com ícone (conta, comprovante). */
+.hc .hc-iconbtn { display: inline-grid; place-items: center; width: 44px; height: 44px; color: var(--hc-text); background: var(--hc-mist); border: 1px solid var(--hc-line); border-radius: 50%; text-decoration: none; }
+.hc .hc-iconbtn:hover { border-color: var(--hc-edge); }
+/* Números da semana em três quadrados. */
+.hc-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.hc-tile { display: grid; gap: 2px; padding: 14px 16px; background: var(--hc-mist); border: 1px solid var(--hc-line); border-radius: var(--hc-radius-piece); }
+.hc-tile > .hc-ic { margin-bottom: 6px; color: var(--hc-muted); }
+.hc-tile strong { font-size: var(--hc-step-2); font-weight: 600; letter-spacing: -0.02em; }
+.hc-tile span { font-size: var(--hc-step--2); color: var(--hc-muted); }
+/* Linhas com ícone. */
+.hc .hc-rowlink > .hc-ic { color: var(--hc-text); width: 22px; height: 22px; }
+.hc details > summary > .hc-ic { color: var(--hc-text); margin-right: -4px; }
+.hc details > summary > span { flex: 1; }
+.hc-agenda li > .hc-linkbtn { grid-column: 1 / -1; justify-self: start; font-size: var(--hc-step--1); }
+.hc-agenda li > .hc-iconbtn { width: 36px; height: 36px; align-self: center; }
+.hc-timeline .hc-meta > .hc-ic { color: var(--hc-text); }
+.hc-tl-ocorrencia .hc-meta > .hc-ic { color: var(--hc-alert); }
+/* Barra de abas do site: ícone em cima, palavra embaixo, como a do iPhone. */
+.hc .hc-tabbar a { display: grid; justify-items: center; gap: 2px; padding: 8px 0 7px; font-size: var(--hc-step--2); }
+.hc .hc-tabbar a > .hc-ic { width: 22px; height: 22px; }
+/* Menu do painel: ícone e palavra. */
+.hc .hc-header nav a { display: inline-flex; align-items: center; gap: 7px; }
+.hc .hc-header nav a > .hc-ic { width: 18px; height: 18px; vertical-align: 0; }
+@media (max-width: 900px) { .hc .hc-header nav a { flex-direction: column; gap: 2px; font-size: var(--hc-step--2); min-width: 64px; } }
+.hc-tiles-money { grid-template-columns: 1fr; }
+.hc-tiles-money .hc-tile { grid-template-columns: auto 1fr; grid-template-areas: "ic label" "ic value"; column-gap: 14px; align-items: center; }
+.hc-tiles-money .hc-tile > .hc-ic { grid-area: ic; margin: 0; width: 22px; height: 22px; }
+.hc-tiles-money .hc-tile > strong { grid-area: value; }
+.hc-tiles-money .hc-tile > span { grid-area: label; }
+.hc-agenda li:has(> .hc-iconbtn) { grid-template-columns: 1fr auto auto; }
+.hc-agenda li:has(> .hc-iconbtn) > .hc-day { grid-column: 1 / -1; }
+.hc .hc-agenda li > button.hc-iconbtn { cursor: pointer; padding: 0; }
+.hc .hc-agenda li > button.hc-iconbtn > .hc-ic { width: 18px; height: 18px; color: var(--hc-muted); }
+
+/* ---------- Agenda da semana, no jeito do Google Agenda ----------
+   Faixa da semana em cima (hoje num círculo azul, bolinha nos dias com plantão) e, embaixo, a data grande à
+   esquerda e um bloco azul por plantão. Convite é o mesmo bloco vazado, com contorno tracejado. */
+.hc-weekstrip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.hc .hc-weekstrip a { display: grid; justify-items: center; gap: 4px; padding: 8px 0 10px; color: var(--hc-text); text-decoration: none; border-radius: 16px; }
+.hc .hc-weekstrip a:hover { background: var(--hc-mist); }
+.hc-ws-wd { font-size: var(--hc-step--2); color: var(--hc-muted); text-transform: capitalize; }
+.hc-ws-n { display: grid; place-items: center; width: 36px; height: 36px; font-size: var(--hc-step-1); font-weight: 500; border-radius: 50%; }
+.is-today > .hc-ws-n { color: var(--hc-surface); background: var(--hc-accent); font-weight: 600; }
+.is-today > .hc-ws-wd { color: var(--hc-accent); font-weight: 600; }
+.hc-ws-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hc-accent); }
+.hc-ws-dot.is-empty { background: transparent; }
+.hc-schedule { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hc-space-4); }
+.hc-schedule > li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: var(--hc-space-3); align-items: start; scroll-margin-top: 16px; }
+.hc-sched-date { display: grid; justify-items: center; padding-top: 4px; }
+.hc-sched-date > span { font-size: var(--hc-step--2); color: var(--hc-muted); text-transform: capitalize; }
+.hc-sched-date > strong { font-size: var(--hc-step-2); font-weight: 500; line-height: 1.2; }
+.is-today > .hc-sched-date > span, .is-today > .hc-sched-date > strong { color: var(--hc-accent); }
+.hc-sched-events { display: grid; gap: 8px; }
+.hc .hc-event { display: grid; gap: 2px; padding: 12px 14px 12px 18px; color: var(--hc-text); text-decoration: none; background: var(--hc-accent-soft); border: var(--hc-hair) solid transparent; border-radius: 14px; box-shadow: inset 4px 0 0 var(--hc-accent); }
+.hc .hc-event .hc-event-time { color: var(--hc-muted); }
+.hc .hc-event .hc-event-time > .hc-ic { color: var(--hc-accent); }
+.hc .hc-event strong { font-weight: 600; overflow-wrap: anywhere; }
+.hc-event-time { display: flex; align-items: center; gap: 6px; font-size: var(--hc-step--1); }
+.hc-event-time > .hc-ic { width: 16px; height: 16px; }
+.hc .hc-event.is-offer { background: var(--hc-surface); border: var(--hc-hair) dashed var(--hc-accent); box-shadow: none; }
+.hc .hc-event.is-now { color: var(--hc-surface); background: var(--hc-accent); box-shadow: none; }
+.hc .hc-event.is-now .hc-event-time, .hc .hc-event.is-now .hc-event-time > .hc-ic { color: var(--hc-surface); }
+/* Na limpeza o bloco é amarelo com texto preto. */
+.hc-line-cleaning .is-today > .hc-ws-n { color: var(--hc-text); background: var(--hc-cleaning); }
+.hc-line-cleaning .hc-ws-dot { background: var(--hc-cleaning-ink); }
+body.hc-line-cleaning .hc-event { background: var(--hc-cleaning-soft); box-shadow: inset 4px 0 0 var(--hc-cleaning); }
+body.hc-line-cleaning .hc-event.is-offer { background: var(--hc-surface); border-color: var(--hc-cleaning-ink); box-shadow: none; }
+body.hc-line-cleaning .hc-event.is-now { color: var(--hc-text); background: var(--hc-cleaning); }
+body.hc-line-cleaning .hc-event.is-now .hc-event-time, body.hc-line-cleaning .hc-event.is-now .hc-event-time > .hc-ic { color: var(--hc-text); }
+.hc-line-cleaning .hc-ws-dot.is-empty { background: transparent; }

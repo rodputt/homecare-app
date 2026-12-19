@@ -5,7 +5,7 @@
   <img class="hc-logo-hero" src="{{ url_for('static', filename='brand/eca-logo.svg') }}" alt="Eça">
 
   <h1 id="code-title">A casa continua sua.</h1>
-  <p id="code-lead">Entre com o celular ou o e-mail cadastrado. A Dona Claudia manda um código de 6 dígitos pelo WhatsApp.</p>
+  <p id="code-lead">Seu código chega pelo WhatsApp.</p>
 
   {% if excluida %}
   <div class="hc-msg hc-ok" role="status">Sua conta foi excluída. Seu celular e seu e-mail saíram do cadastro.</div>
@@ -21,7 +21,7 @@
 
   <div id="code-box">
     <form id="code-request">
-      <label class="hc-field"><span>Celular com DDD ou e-mail</span>
+      <label class="hc-field"><span>Celular ou e-mail</span>
         <input name="destination" autocomplete="username" required placeholder="(11) 98888-7777"></label>
       <button class="hc-btn hc-block" type="submit">Receber código</button>
     </form>
@@ -38,11 +38,11 @@
   <a class="hc-btn hc-ghost hc-block" href="{{ url_for('google_login.start') }}">Entrar com Google (equipe da empresa)</a>
   {% endif %}
 
-  <p class="hc-legal">Para maiores de 18 anos. Ao entrar você concorda com os <a href="/termos">termos de uso</a> e a <a href="/privacidade">política de privacidade</a>.</p>
+  <p class="hc-legal">Ao entrar, você aceita os <a href="/termos">termos</a> e a <a href="/privacidade">privacidade</a>. Maiores de 18 anos.</p>
 
   {% if demo and not nativo %}
   <details id="demo-box" open>
-    <summary>Contas de teste: entrar com um clique</summary>
+    <summary>Contas de teste</summary>
     <ul id="demo-list" class="hc-rows"></ul>
   </details>
   {% endif %}

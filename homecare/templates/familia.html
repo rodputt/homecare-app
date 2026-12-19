@@ -3,9 +3,7 @@
 {% block body %}
 <header class="hc-apphead">
   <img src="{{ url_for('static', filename='brand/eca-logo.svg') }}" alt="Eça" class="hc-apphead-logo">
-  <span class="hc-apphead-meta">Família · <a href="/conta">Minha conta</a> ·
-    <form method="post" action="/logout" class="hc-inline"><button class="hc-linkbtn" type="submit">Sair</button></form>
-  </span>
+  <a class="hc-iconbtn" href="/conta" data-icon="user" aria-label="Minha conta"></a>
 </header>
 <main class="hc-app" id="view" data-line="{{ line }}" data-uid="{{ user.id }}"></main>
 {% endblock %}

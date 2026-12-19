@@ -1,9 +1,10 @@
 /* Eça Família: "tem alguém aí?" respondido em uma linha, com a luz do símbolo; depois o dia em linguagem de casa. */
 "use strict";
 (() => {
-  const { h, clear, get, time, date, dayTime, money, toast, chip } = HC;
+  const { h, clear, get, time, date, dayTime, money, toast, chip, icon, meta } = HC;
   const view = document.getElementById("view");
   const KIND = { chegada: "Chegada", saida: "Saída", tarefa: "Feito", nota: "Recado", ocorrencia: "Atenção" };
+  const KIND_ICON = { chegada: "arrow", saida: "logout", tarefa: "check", nota: "note", ocorrencia: "alert" };
 
   // "Mãe está bem acompanhada hoje": usa a relação do contato (filha -> mãe/pai não dá pra saber; usamos o nome).
   const shortName = (full) => full.replace(/^(Dona|Seu|Sr\.|Sra\.)\s+/i, (m) => m).split(" ").slice(0, 2).join(" ");
@@ -16,29 +17,25 @@
         h("section", { class: "hc-card hc-presence hc-presence-card", role: "status" },
           h("img", { src: "/static/brand/eca-simbolo.svg", alt: "", class: "hc-presence-sym", "aria-hidden": "true" }),
           h("div", {}, h("strong", {}, `${d.here.caregiver_name} está lá`),
-            h("div", { class: "hc-mono hc-small" }, `desde ${time(d.here.check_in_at)} · até ${time(d.here.ends_at)}`))));
+            h("div", { class: "hc-small" }, `${time(d.here.check_in_at)}–${time(d.here.ends_at)}`))));
     } else {
       parts.push(h("h1", { class: "hc-family-title" }, shortName(p.name)),
-        h("section", { class: "hc-card" },
-          h("strong", {}, "Ninguém da Eça na casa agora."),
-          d.next ? h("div", { class: "hc-small hc-muted" },
-            d.next.caregiver_name ? `Próxima visita: ${d.next.caregiver_name}, ${dayTime(d.next.starts_at)} às ${time(d.next.ends_at)}.`
-              : `Próxima visita: ${dayTime(d.next.starts_at)}. A coordenação está escolhendo quem vai.`) : null));
+        h("section", { class: "hc-card hc-quiet" },
+          meta("home", "Ninguém na casa agora"),
+          d.next ? meta("calendar", d.next.caregiver_name ? `${d.next.caregiver_name} · ${dayTime(d.next.starts_at)}–${time(d.next.ends_at)}`
+            : `${dayTime(d.next.starts_at)} · escolhendo quem vai`) : null));
     }
     parts.push(h("h2", {}, "Hoje"));
     parts.push(d.events.length ? h("ol", { class: "hc-timeline" }, d.events.map((e) =>
-      h("li", { class: `hc-tl-${e.kind}` }, h("span", { class: "hc-mono hc-tl-time" }, time(e.at)),
-        h("span", {}, h("span", { class: "hc-sr" }, `${KIND[e.kind]}: `), e.text))))
-      : h("p", { class: "hc-muted" }, "Ainda nada registrado hoje."));
-    parts.push(h("p", { class: "hc-small hc-muted hc-center" }, "O resumo completo do dia chega pelo WhatsApp, com a Dona Claudia."));
-    parts.push(h("section", { class: "hc-card hc-report" },
-      h("div", { class: "hc-eyebrow" }, `Semana · ${date(w.from)} a ${date(w.to)}`),
-      h("h2", {}, `Semana de ${shortName(p.name)}`),
-      h("dl", { class: "hc-dl" },
-        h("dt", {}, "Plantões realizados"), h("dd", { class: "hc-mono" }, `${w.done} de ${w.planned_so_far}`),
-        h("dt", {}, "Previstos na semana"), h("dd", { class: "hc-mono" }, String(w.planned_week)),
-        h("dt", {}, "Ocorrências"), h("dd", {}, w.incidents ? String(w.incidents) : "nenhuma"),
-        h("dt", {}, "Quem cuidou"), h("dd", {}, w.caregivers.join(", ") || "—"))));
+      h("li", { class: `hc-tl-${e.kind}` }, h("span", { class: "hc-tl-time" }, time(e.at)),
+        h("span", { class: "hc-meta" }, icon(KIND_ICON[e.kind] || "note"), h("span", {}, h("span", { class: "hc-sr" }, `${KIND[e.kind]}: `), e.text)))))
+      : h("p", { class: "hc-muted" }, "Nada registrado ainda."));
+    parts.push(h("h2", {}, "Semana"),
+      h("div", { class: "hc-tiles" },
+        h("div", { class: "hc-tile" }, icon("check"), h("strong", {}, `${w.done}/${w.planned_so_far}`), h("span", {}, "Plantões")),
+        h("div", { class: "hc-tile" }, icon("calendar"), h("strong", {}, String(w.planned_week)), h("span", {}, "Previstos")),
+        h("div", { class: "hc-tile" }, icon("alert"), h("strong", {}, String(w.incidents || 0)), h("span", {}, "Ocorrências"))),
+      w.caregivers.length ? meta("people", w.caregivers.join(", ")) : null);
     return parts;
   }
 
@@ -47,18 +44,18 @@
   function invoicesCard(list) {
     if (!list.length) return null;
     const copy = (text) => navigator.clipboard.writeText(text).then(() => toast("Pix copiado"), () => toast("Não deu para copiar", "err"));
-    return h("section", { class: "hc-card hc-stack" }, h("div", { class: "hc-eyebrow" }, "Faturas"),
+    return h("section", { class: "hc-stack" }, h("h2", {}, "Faturas"),
       h("ul", { class: "hc-invoices" }, list.map((i) => {
         const open = ["pending", "overdue"].includes(i.status);
         return h("li", {},
           h("div", { class: "hc-row hc-between" },
             h("div", {}, h("strong", { class: "hc-mono" }, money(i.amount_cents)),
-              h("div", { class: "hc-small hc-muted" }, `${i.patient_name} · ${date(i.starts_on)} a ${date(i.ends_on)} · ${Math.floor(i.minutes / 60)}h${String(i.minutes % 60).padStart(2, "0")}`)),
+              h("div", { class: "hc-small hc-muted" }, `${date(i.starts_on)} a ${date(i.ends_on)} · ${Math.floor(i.minutes / 60)}h${String(i.minutes % 60).padStart(2, "0")}`)),
             chip(i.status === "pending" ? "pending" : i.status, INVOICE[i.status] || i.status)),
-          open ? h("div", { class: "hc-small" }, `Vence em ${date(i.due_date)}`) : i.paid_at ? h("div", { class: "hc-small hc-muted" }, `Paga em ${dayTime(i.paid_at)}`) : null,
-          open ? h("div", { class: "hc-row" },
-            i.invoice_url ? h("a", { class: "hc-btn hc-sm", href: i.invoice_url, target: "_blank", rel: "noopener" }, "Pagar") : null,
-            i.pix_payload ? h("button", { class: "hc-btn hc-ghost hc-sm", type: "button", onclick: () => copy(i.pix_payload) }, "Copiar Pix") : null,
+          open ? meta("timer", `vence ${date(i.due_date)}`) : i.paid_at ? meta("check", `paga ${dayTime(i.paid_at)}`) : null,
+          open ? h("div", { class: "hc-pair" },
+            i.pix_payload ? h("button", { class: "hc-btn hc-ghost", type: "button", onclick: () => copy(i.pix_payload) }, icon("copy"), "Pix") : null,
+            i.invoice_url ? h("a", { class: "hc-btn", href: i.invoice_url, target: "_blank", rel: "noopener" }, icon("wallet"), "Pagar") : null,
             !i.invoice_url && !i.pix_payload ? h("span", { class: "hc-small hc-muted" }, "Pague pelo Pix que a coordenação enviou.") : null) : null);
       })));
   }

@@ -18,6 +18,11 @@ a Dona Claudia (assistente do WhatsApp) em `static/brand/claudia-*.svg`.
   (`.hc-ghost`), o resto é texto sublinhado (`.hc-linkbtn`). Decisão com dois botões: `.hc-decide` (um embaixo do outro).
   Campo: `.hc-field` é a caixa, com o rótulo pequeno dentro. Linha que leva a outra tela: `.hc-rows` > `.hc-rowlink`
   (cinza-claro com seta). Linha que abre aqui: `<details>`. Status: `.hc-chip` com bolinha e palavra.
+- **Mais ícones, menos texto (Rodrigo, 19/12/2026)**: só as palavras que importam. Ícones de traço fino por
+  `HC.icon(nome)` (lista em `common.js`, 24 x 24, traço 1.6, herdam a cor do texto); `HC.meta(ícone, texto)` faz a linha
+  curta com ícone na frente. Links de menu com `data-icon="nome"` ganham o ícone sozinhos. Explicação longa vai para um
+  `<details>`. Ícone sem palavra só quando a ação é óbvia, com `aria-label`. Termos, privacidade, suporte, excluir conta e a
+  entrada do revisor continuam escritos e à vista (revisão da Apple).
 - (Histórico, guia Vs02) **Branco manda, azul fala, pêssego aquece.** Cores só pelos tokens `--hc-*`, nunca hex no template ou no JS.
   - `primary` (Azul Eça #1F4FC8): marca, botões, links. `deep` (#0B2A5B): cabeçalho do painel.
   - Status, sempre com palavra além da cor: `ok` confirmado, `info` em andamento, `warn` atenção, `alert` urgente.
