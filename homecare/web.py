@@ -13,6 +13,7 @@ from heroku_app import get_db
 
 from .auth import STAFF, load_user, start_session
 from .http import ApiError, csrf_guard
+from .lines import line_of_category
 
 bp = Blueprint("web", __name__)
 DEMO_DOMAIN = "@homecare.test"
@@ -77,7 +78,7 @@ def caregiver_app():
     user = load_user()
     if user is None or user["role"] != "caregiver":
         return redirect(home_for(user) if user else "/entrar")
-    return render_template("app.html", user=user)
+    return render_template("app.html", user=user, line=caregiver_line(user["id"]))
 
 
 @bp.get("/familia")
@@ -85,7 +86,21 @@ def family_app():
     user = load_user()
     if user is None or user["role"] != "family":
         return redirect(home_for(user) if user else "/entrar")
-    return render_template("familia.html", user=user)
+    return render_template("familia.html", user=user, line=family_line(user["id"]))
+
+
+def caregiver_line(user_id: int) -> str:
+    """Diarista vê o app da limpeza (amarelo, "visita"); cuidadora e enfermagem, o do cuidado."""
+    rows = get_db().query("SELECT category FROM caregivers WHERE user_id = %s", (user_id,))
+    return line_of_category(rows[0]["category"] if rows else None)
+
+
+def family_line(user_id: int) -> str:
+    """Cliente que só contrata limpeza vê o portal da limpeza; quem tem cuidado (ou os dois) vê o do cuidado."""
+    rows = get_db().query("SELECT DISTINCT p.service_line FROM patient_contacts pc JOIN patients p ON p.id = pc.patient_id "
+                          "WHERE pc.user_id = %s AND p.status <> 'discharged'", (user_id,))
+    lines = {r["service_line"] for r in rows}
+    return "cleaning" if lines == {"cleaning"} else "care"
 
 
 # --------------------------------------------------------------------------- demonstração

@@ -16,7 +16,7 @@ from psycopg.types.json import Jsonb
 
 WEEKDAYS = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
 CATEGORY_LABEL = {"cuidador": "cuidador(a)", "tecnico_enfermagem": "técnico(a) de enfermagem",
-                  "enfermeiro": "enfermeiro(a)"}
+                  "enfermeiro": "enfermeiro(a)", "diarista": "diarista"}
 
 
 def when(dt: datetime, tz: ZoneInfo) -> str:
@@ -74,10 +74,21 @@ KINDS: dict[str, Kind] = {
     "family_summary": Kind(
         lambda p: {"text": p["text"]},
         template="resumo_dia", template_params=("patient", "text")),
+    "invoice": Kind(
+        lambda p: {"text": p["text"]},
+        template="fatura_disponivel", template_params=("patient", "amount", "due", "link")),
     "pay_update": Kind(
         lambda p: {"text": p["text"], "buttons": [("extrato", "Ver extrato")]},
         template="atualizacao_pagamento", template_params=("text",), template_buttons=lambda p: ["extrato"]),
 }
+
+
+def render(kind: str, params: dict) -> dict:
+    """Mensagem pronta para enviar, no vocabulário da linha de quem recebe (limpeza fala "visita")."""
+    from .lines import speak
+    out = dict(KINDS[kind].render(params))
+    out["text"] = speak(out.get("text") or "", params.get("line"))
+    return out
 
 
 def enqueue(cur: Any, *, phone: str | None, kind: str, params: dict, agency_id: int | None = None,
@@ -88,6 +99,10 @@ def enqueue(cur: Any, *, phone: str | None, kind: str, params: dict, agency_id: 
         return None
     if kind not in KINDS:
         raise ValueError(kind)
+    if "line" not in params:
+        from .lines import line_of_phone
+        if line_of_phone(cur, phone) == "cleaning":
+            params = {**params, "line": "cleaning"}
     cur.execute(
         "INSERT INTO wa_outbox (agency_id, user_id, phone, kind, params, dedupe_key, shift_id, offer_id, not_before) "
         "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s, now())) "

@@ -5,7 +5,7 @@
   <img src="{{ url_for('static', filename='brand/eca-simbolo.svg') }}" alt="Eça" class="hc-apphead-logo">
   <span class="hc-apphead-meta" id="today-date"></span>
 </header>
-<main class="hc-app" id="view" data-uid="{{ user.id }}" data-name="{{ user.name }}" data-phone="{{ user.phone or '' }}" data-email="{{ user.email or '' }}"></main>
+<main class="hc-app" id="view" data-line="{{ line }}" data-uid="{{ user.id }}" data-name="{{ user.name }}" data-phone="{{ user.phone or '' }}" data-email="{{ user.email or '' }}"></main>
 <nav class="hc-tabbar" aria-label="Seções">
   <a href="#/hoje">Hoje</a>
   <a href="#/agenda">Agenda</a>

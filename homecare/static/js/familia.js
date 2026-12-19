@@ -1,7 +1,7 @@
 /* Eça Família: "tem alguém aí?" respondido em uma linha, com a luz do símbolo; depois o dia em linguagem de casa. */
 "use strict";
 (() => {
-  const { h, clear, get, time, date, dayTime } = HC;
+  const { h, clear, get, time, date, dayTime, money, toast, chip } = HC;
   const view = document.getElementById("view");
   const KIND = { chegada: "Chegada", saida: "Saída", tarefa: "Feito", nota: "Recado", ocorrencia: "Atenção" };
 
@@ -42,10 +42,31 @@
     return parts;
   }
 
+  // Faturas: a família paga pela página do Asaas (Pix, boleto ou cartão) ou pelo Pix copia e cola.
+  const INVOICE = { pending: "a pagar", overdue: "vencida", paid: "paga", refunded: "estornada" };
+  function invoicesCard(list) {
+    if (!list.length) return null;
+    const copy = (text) => navigator.clipboard.writeText(text).then(() => toast("Pix copiado"), () => toast("Não deu para copiar", "err"));
+    return h("section", { class: "hc-card hc-stack" }, h("div", { class: "hc-eyebrow" }, "Faturas"),
+      h("ul", { class: "hc-invoices" }, list.map((i) => {
+        const open = ["pending", "overdue"].includes(i.status);
+        return h("li", {},
+          h("div", { class: "hc-row hc-between" },
+            h("div", {}, h("strong", { class: "hc-mono" }, money(i.amount_cents)),
+              h("div", { class: "hc-small hc-muted" }, `${i.patient_name} · ${date(i.starts_on)} a ${date(i.ends_on)} · ${Math.floor(i.minutes / 60)}h${String(i.minutes % 60).padStart(2, "0")}`)),
+            chip(i.status === "pending" ? "pending" : i.status, INVOICE[i.status] || i.status)),
+          open ? h("div", { class: "hc-small" }, `Vence em ${date(i.due_date)}`) : i.paid_at ? h("div", { class: "hc-small hc-muted" }, `Paga em ${dayTime(i.paid_at)}`) : null,
+          open ? h("div", { class: "hc-row" },
+            i.invoice_url ? h("a", { class: "hc-btn hc-sm", href: i.invoice_url, target: "_blank", rel: "noopener" }, "Pagar") : null,
+            i.pix_payload ? h("button", { class: "hc-btn hc-ghost hc-sm", type: "button", onclick: () => copy(i.pix_payload) }, "Copiar Pix") : null,
+            !i.invoice_url && !i.pix_payload ? h("span", { class: "hc-small hc-muted" }, "Pague pelo Pix que a coordenação enviou.") : null) : null);
+      })));
+  }
+
   async function render() {
     try {
-      const d = await get("/api/v1/family/overview");
-      clear(view, ...d.patients.flatMap(patientCard));
+      const [d, inv] = await Promise.all([get("/api/v1/family/overview"), get("/api/v1/family/invoices").catch(() => ({ invoices: [] }))]);
+      clear(view, ...d.patients.flatMap(patientCard), invoicesCard(inv.invoices));
     } catch (e) {
       clear(view, h("div", { class: "hc-msg hc-err", role: "alert" }, e.message));
     }

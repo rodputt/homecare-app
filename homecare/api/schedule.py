@@ -10,6 +10,7 @@ from heroku_app import get_db
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, query_day, query_int, to_json
+from ..lines import check_line
 from ..shifts import (agency_tz, assign, cancel, candidates, generate_shifts, get_shift, local_midnight,
                       record_response, release)
 from . import api
@@ -213,10 +214,12 @@ def create_extra_shift():
         raise ApiError(422, "plantão de no máximo 24h")
     me_ = current()
     with get_db().connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id FROM patients WHERE id = %s AND agency_id = %s AND status = 'active'",
+        cur.execute("SELECT id, service_line FROM patients WHERE id = %s AND agency_id = %s AND status = 'active'",
                     (f.out["patient_id"], me_["agency_id"]))
-        if cur.fetchone() is None:
+        patient = cur.fetchone()
+        if patient is None:
             raise ApiError(404, "idoso ativo não encontrado")
+        check_line(patient, [f.out["category"]])
         cur.execute("INSERT INTO shifts (agency_id, patient_id, starts_at, ends_at, required_category) "
                     "VALUES (%s, %s, %s, %s, %s) RETURNING id",
                     (me_["agency_id"], f.out["patient_id"], f.out["starts_at"], f.out["ends_at"], f.out["category"]))

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 import psycopg
-from flask import jsonify
+from flask import jsonify, request
 
 from heroku_app import get_db
 
@@ -12,7 +12,7 @@ from .. import geo
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
-from ..scheduling import fmt_hhmm
+from ..scheduling import LINES, fmt_hhmm
 from . import api
 
 EMPLOYMENT = ("clt_intermitente", "clt", "autonomo")
@@ -253,7 +253,8 @@ def add_time_off(cid: int):
 
 # --------------------------------------------------------------------------- idosos
 
-PATIENT_COLS = ("name", "birth_date", "cpf", "address", "lat", "lng", "geo_source", "care_level", "notes", "status")
+PATIENT_COLS = ("name", "birth_date", "cpf", "address", "lat", "lng", "geo_source", "care_level", "notes", "status",
+                "billing_hourly_cents", "service_line", "billing_visit_cents")
 
 
 def _patient_fields(f: Fields, *, creating: bool) -> None:
@@ -266,6 +267,10 @@ def _patient_fields(f: Fields, *, creating: bool) -> None:
     f.text("care_level", max_len=60)
     f.text("notes", max_len=2000)
     f.choice("status", ("active", "paused", "discharged"))
+    f.choice("service_line", LINES)  # cuidado (Eça Home Care) ou limpeza (Eça Cleaner)
+    if current()["role"] == "admin":  # valor cobrado do cliente: só o admin mexe em dinheiro
+        f.integer("billing_hourly_cents", lo=0, hi=100_000_00)
+        f.integer("billing_visit_cents", lo=0, hi=100_000_00)
 
 
 def _get_patient(cur: Any, agency_id: int, pid: int) -> dict:
@@ -273,8 +278,9 @@ def _get_patient(cur: Any, agency_id: int, pid: int) -> dict:
     row = cur.fetchone()
     if row is None:
         raise not_found("idoso")
-    cur.execute("SELECT id, name, phone, relation, is_responsible, receives_daily_summary, consent_at "
-                "FROM patient_contacts WHERE patient_id = %s ORDER BY is_responsible DESC, id", (pid,))
+    cur.execute("SELECT id, name, phone, relation, is_responsible, receives_daily_summary, consent_at, "
+                "cpf_cnpj, email, is_payer FROM patient_contacts WHERE patient_id = %s "
+                "ORDER BY is_payer DESC, is_responsible DESC, id", (pid,))
     row["contacts"] = cur.fetchall()
     return row
 
@@ -282,8 +288,12 @@ def _get_patient(cur: Any, agency_id: int, pid: int) -> dict:
 @api.get("/patients")
 @require_role(*STAFF)
 def list_patients():
-    rows = get_db().query("SELECT * FROM patients WHERE agency_id = %s ORDER BY status, name",
-                          (current()["agency_id"],))
+    """?line=care|cleaning filtra pela linha de serviço."""
+    line = request.args.get("line")
+    if line and line not in LINES:
+        raise ApiError(422, "line deve ser care ou cleaning")
+    rows = get_db().query("SELECT * FROM patients WHERE agency_id = %s AND (%s::text IS NULL OR service_line = %s) "
+                          "ORDER BY status, name", (current()["agency_id"], line, line))
     return jsonify(to_json(rows))
 
 
@@ -325,6 +335,11 @@ def update_patient(pid: int):
     me_ = current()
     with get_db().connection() as conn, conn.cursor() as cur:
         before = _get_patient(cur, me_["agency_id"], pid)
+        if f.out.get("service_line", before["service_line"]) != before["service_line"]:
+            cur.execute("SELECT 1 FROM shifts WHERE patient_id = %s AND starts_at > now() "
+                        "AND status NOT IN ('cancelled', 'no_show') LIMIT 1", (pid,))
+            if cur.fetchone():
+                raise ApiError(409, "há plantões ou visitas futuras na agenda: encerre o plano antes de trocar o serviço")
         cur.execute(f"UPDATE patients SET {', '.join(k + ' = %s' for k in f.out)}, updated_at = now() "
                     "WHERE id = %s", [*f.out.values(), pid])
         after = _get_patient(cur, me_["agency_id"], pid)
@@ -333,22 +348,66 @@ def update_patient(pid: int):
     return jsonify(to_json(after))
 
 
-@api.post("/patients/<int:pid>/contacts")
-@require_role(*STAFF)
-def add_contact(pid: int):
-    f = Fields(body())
-    f.text("name", required=True, max_len=120)
+def _contact_fields(f: Fields, *, creating: bool) -> None:
+    f.text("name", required=creating, max_len=120)
     f.phone("phone")
     f.text("relation", max_len=60)
     f.boolean("is_responsible")
     f.boolean("receives_daily_summary")
+    f.boolean("is_payer")
+    f.email("email")
+    f.text("cpf_cnpj", max_len=18)
+    if f.out.get("cpf_cnpj"):
+        from ..billing import digits, valid_cpf_cnpj
+        if not valid_cpf_cnpj(f.out["cpf_cnpj"]):
+            f.errors["cpf_cnpj"] = "CPF ou CNPJ inválido"
+        else:
+            f.out["cpf_cnpj"] = digits(f.out["cpf_cnpj"])
+
+
+def _save_contact(cur, pid: int, cid: int | None, out: dict) -> dict:
+    if out.get("is_payer"):  # um pagador por idoso
+        cur.execute("UPDATE patient_contacts SET is_payer = false WHERE patient_id = %s AND is_payer", (pid,))
+    if cid is None:
+        cols = list(out)
+        cur.execute(f"INSERT INTO patient_contacts (patient_id, {', '.join(cols)}) "
+                    f"VALUES (%s{', %s' * len(cols)}) RETURNING *", [pid, *out.values()])
+    else:
+        if "cpf_cnpj" in out:  # documento novo: o cliente no Asaas precisa ser outro
+            out["asaas_customer_id"] = None
+        cur.execute(f"UPDATE patient_contacts SET {', '.join(k + ' = %s' for k in out)} "
+                    "WHERE id = %s AND patient_id = %s RETURNING *", [*out.values(), cid, pid])
+    row = cur.fetchone()
+    if row is None:
+        raise not_found("contato")
+    return row
+
+
+@api.post("/patients/<int:pid>/contacts")
+@require_role(*STAFF)
+def add_contact(pid: int):
+    f = Fields(body())
+    _contact_fields(f, creating=True)
     f.check()
     me_ = current()
-    cols = list(f.out)
     with get_db().connection() as conn, conn.cursor() as cur:
         _get_patient(cur, me_["agency_id"], pid)
-        cur.execute(f"INSERT INTO patient_contacts (patient_id, {', '.join(cols)}) "
-                    f"VALUES (%s{', %s' * len(cols)}) RETURNING *", [pid, *f.out.values()])
-        row = cur.fetchone()
+        row = _save_contact(cur, pid, None, f.out)
         audit(cur, me_["agency_id"], me_["id"], "create", "patient_contacts", row["id"], after=row)
     return jsonify(to_json(row)), 201
+
+
+@api.patch("/patients/<int:pid>/contacts/<int:cid>")
+@require_role(*STAFF)
+def update_contact(pid: int, cid: int):
+    f = Fields(body())
+    _contact_fields(f, creating=False)
+    f.check()
+    if not f.out:
+        raise ApiError(422, "nada para alterar")
+    me_ = current()
+    with get_db().connection() as conn, conn.cursor() as cur:
+        _get_patient(cur, me_["agency_id"], pid)
+        row = _save_contact(cur, pid, cid, f.out)
+        audit(cur, me_["agency_id"], me_["id"], "update", "patient_contacts", cid, after=row)
+    return jsonify(to_json(row))

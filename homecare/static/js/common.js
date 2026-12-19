@@ -94,8 +94,49 @@ const HC = (() => {
     processing: "processando", void: "anulado", active: "ativo", invited: "convidado", disabled: "desativado",
     simulated: "simulado", sent: "enviado", skipped: "pulado", review: "revisar", accepted: "aceita",
     declined: "recusada", expired: "expirada", withdrawn: "retirada", closed: "fechado", rejected: "recusada",
+    draft: "rascunho", overdue: "vencida", refunded: "estornada",
   };
-  const CATEGORY = { cuidador: "Cuidador(a)", tecnico_enfermagem: "Técnico(a) de enfermagem", enfermeiro: "Enfermeiro(a)" };
+  const CATEGORY = { cuidador: "Cuidador(a)", tecnico_enfermagem: "Técnico(a) de enfermagem", enfermeiro: "Enfermeiro(a)", diarista: "Diarista" };
+  // Linhas de serviço: cuidado (Eça Home Care) e limpeza (Eça Cleaner). Mesmo motor, outra palavra e outra cor.
+  const LINE = { care: "Cuidado", cleaning: "Limpeza" };
+  const LINE_OF = { cuidador: "care", tecnico_enfermagem: "care", enfermeiro: "care", diarista: "cleaning" };
+  const CLEANING_WORDS = [
+    [/\bPróximos plantões\b/g, "Próximas visitas"], [/\bNenhum plantão realizado\b/g, "Nenhuma visita realizada"],
+    [/\bNenhum plantão\b/g, "Nenhuma visita"],
+    [/\bPlantão concluído\b/g, "Visita concluída"], [/\bPlantão confirmado\b/g, "Visita confirmada"],
+    [/\bNota do plantão\b/g, "Nota da visita"], [/\bPlantões realizados\b/g, "Visitas realizadas"],
+    [/\bneste plantão\b/g, "nesta visita"], [/\bum plantão\b/g, "uma visita"], [/\bdo plantão\b/g, "da visita"],
+    [/\bplantões\b/g, "visitas"], [/\bPlantões\b/g, "Visitas"], [/\bplantão\b/g, "visita"], [/\bPlantão\b/g, "Visita"],
+    [/\bidosos\b/g, "clientes"], [/\bidoso\b/g, "cliente"], [/\bFamília\b/g, "Minha casa"],
+    [/\bequipe de cuidado\b/g, "equipe de limpeza"], [/\bQuem cuidou\b/g, "Quem limpou"],
+  ];
+  const speak = (text, line) => line === "cleaning" ? CLEANING_WORDS.reduce((t, [re, to]) => t.replace(re, to), text) : text;
+  const lineChip = (line) => h("span", { class: `hc-chip hc-linechip line-${line || "care"}` }, LINE[line || "care"]);
+  // Tema da limpeza (amarelo nos detalhes) quando a página é de uma diarista ou de um cliente de limpeza.
+  // As telas do profissional e do cliente são escritas para o cuidado; na limpeza, a mesma tela fala "visita".
+  const lineView = document.getElementById("view");
+  if (lineView?.dataset.line === "cleaning") {
+    document.body.classList.add("hc-line-cleaning");
+    document.title = speak(document.title, "cleaning");
+    const rewrite = (root) => {
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const t = speak(n.nodeValue, "cleaning");
+        if (t !== n.nodeValue) n.nodeValue = t;
+      }
+    };
+    new MutationObserver((muts) => muts.forEach((m) => m.addedNodes.forEach((n) => {
+      if (n.nodeType === Node.TEXT_NODE) { const t = speak(n.nodeValue, "cleaning"); if (t !== n.nodeValue) n.nodeValue = t; }
+      else if (n.nodeType === Node.ELEMENT_NODE) rewrite(n);
+    }))).observe(document.body, { childList: true, subtree: true });
+    rewrite(document.body);
+    const logo = document.querySelector(".hc-apphead-logo");
+    if (logo) {
+      // A luz da porta do símbolo acende em amarelo na limpeza.
+      logo.src = logo.src.replace(/eca-(simbolo|logo)\.svg$/, "eca-$1-cleaner.svg");
+      logo.after(h("span", { class: "hc-linebadge" }, "Cleaner"));
+    }
+  }
   const WEEKDAYS = ["", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
   const chip = (status, label) => h("span", { class: `hc-chip st-${status}` }, label || STATUS[status] || status);
 
@@ -122,5 +163,5 @@ const HC = (() => {
   }
 
   return { api, get, post, patch, put, del, h, clear, toast, act, time, day, date, dayTime, range, money, localDate,
-           STATUS, CATEGORY, WEEKDAYS, chip, field, formData, logout, TZ };
+           STATUS, CATEGORY, LINE, LINE_OF, speak, lineChip, WEEKDAYS, chip, field, formData, logout, TZ };
 })();

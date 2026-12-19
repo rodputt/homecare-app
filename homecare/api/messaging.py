@@ -85,11 +85,11 @@ def wa_outbox():
 
 
 def _preview(row: dict) -> str:
-    from ..messages import KINDS
+    from ..messages import render
     if row["kind"] in REDACT:
         return "Seu código de acesso é ••••••."
     try:
-        return KINDS[row["kind"]].render(row["params"])["text"]
+        return render(row["kind"], row["params"])["text"]
     except Exception:  # noqa: BLE001
         return ""
 

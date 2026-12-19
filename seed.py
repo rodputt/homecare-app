@@ -1,7 +1,9 @@
 """Dados e contas de demonstração (e-mails @homecare.test).
 
     python seed.py                       # cria admin, coordenação, 4 profissionais, 3 idosos, planos,
-                                         # escala das próximas semanas, histórico pago e um plantão "agora"
+                                         # escala das próximas semanas, histórico pago e um plantão "agora";
+                                         # e a limpeza (Eça Cleaner): 2 diaristas, 2 casas e o cliente Marcos.
+                                         # Num banco que já tem a demonstração, só acrescenta a limpeza.
     SEED_ADMIN_EMAIL=voce@gmail.com python seed.py   # também cadastra seu e-mail como admin (login Google)
 
 Demo no WhatsApp de verdade (número de teste da Meta): troque os telefones fictícios pelos celulares que
@@ -9,6 +11,8 @@ você verificou no painel da Meta. Funciona também depois do seed (só atualiza
     SEED_CAREGIVER_PHONE=+55119... python seed.py    # vira o celular da Ana Souza (cuidadora)
     SEED_ADMIN_PHONE=+55119...     python seed.py    # vira o celular do Admin (teste): alertas e BURACOS
     SEED_FAMILY_PHONE=+55119...    python seed.py    # vira o celular da família (Rita, sobrinha da Dona Lúcia)
+Rodar de novo num banco que já tem as contas também define o valor por hora e o pagador (CPF de teste) dos
+idosos da demonstração, para testar a cobrança das famílias.
 Lembre de colocar os mesmos números (só dígitos) em WA_ALLOWED_PEERS.
 
 Com DEMO_MODE=1, a tela /entrar mostra as contas de teste para entrar com um clique.
@@ -82,6 +86,141 @@ AVAIL = {
 }
 
 
+# Cobrança das famílias: valor por hora de cada idoso e quem paga (CPFs de teste, com dígitos válidos).
+BILLING = {
+    "Dona Maria Oliveira": (4500, "Carla Oliveira (filha)", "15201460194"),
+    "Seu João Batista": (7000, "Pedro Batista (filho)", "57081111513"),
+    "Dona Lúcia Fernandes": (4800, "Rita Fernandes (sobrinha)", "05836142726"),
+}
+
+
+def apply_demo_billing(db) -> int:
+    """Valor por hora e pagador de cada idoso da demonstração, sem mexer no que o admin já definiu."""
+    n = 0
+    for patient, (rate, contact, cpf) in BILLING.items():
+        rows = db.query("UPDATE patients SET billing_hourly_cents = %s WHERE name = %s AND billing_hourly_cents IS NULL "
+                        "RETURNING id", (rate, patient))
+        n += len(rows)
+        db.query("UPDATE patient_contacts pc SET is_payer = true, cpf_cnpj = %s, "
+                 "email = coalesce(pc.email, %s) FROM patients p WHERE p.id = pc.patient_id AND p.name = %s "
+                 "AND pc.name = %s AND NOT EXISTS (SELECT 1 FROM patient_contacts o WHERE o.patient_id = p.id AND o.is_payer)",
+                 (cpf, contact.split(" ")[0].lower() + ".familia" + DOMAIN, patient, contact))
+    return n
+
+
+# Eça Cleaner (linha de limpeza): duas diaristas, duas casas com rotina semanal de 2h e um cliente com login.
+DIARISTAS = [
+    {"name": "Lia Martins", "phone": "+5511900000005", "email": "lia" + DOMAIN, "category": "diarista",
+     "hourly_rate_cents": 3000, "pix_key": "lia.pix" + DOMAIN, "pix_key_type": "EMAIL",
+     "address": "Rua dos Pinheiros, 700, Pinheiros", "lat": -23.5668, "lng": -46.6862},
+    {"name": "Joana Prado", "phone": "+5511900000006", "email": "joana" + DOMAIN, "category": "diarista",
+     "hourly_rate_cents": 3000, "address": "Rua Joaquim Távora, 300, Vila Mariana", "lat": -23.5862, "lng": -46.6408},
+]
+CLEANING_HOMES = [
+    {"patient": {"name": "Casa Marcos Lima", "service_line": "cleaning", "billing_visit_cents": 15000,
+                 "address": "Rua Fradique Coutinho, 300, Pinheiros", "lat": -23.5600, "lng": -46.6870,
+                 "notes": "Chave com o porteiro. Cachorro dócil (Tobias). Produtos na área de serviço."},
+     "contact": {"name": "Marcos Lima", "phone": "+5511955550004", "relation": "morador", "is_responsible": True,
+                 "is_payer": True, "cpf_cnpj": "29141777638"},
+     "slots": [{"weekday": d, "start": "09:00", "duration_minutes": 120, "category": "diarista"} for d in (2, 5)],
+     "tasks": [{"title": "Banheiros", "suggested_time": "09:00"}, {"title": "Cozinha e louça", "suggested_time": "09:40"},
+               {"title": "Pó e aspirador nos quartos", "suggested_time": "10:20"},
+               {"title": "Troca de roupa de cama", "suggested_time": "10:45", "required": False}]},
+    {"patient": {"name": "Apto Helena Costa", "service_line": "cleaning", "billing_visit_cents": 13000,
+                 "address": "Rua Pelotas, 150, Vila Mariana", "lat": -23.5880, "lng": -46.6385,
+                 "notes": "Interfone 42. Não usar cloro no piso de madeira."},
+     "contact": {"name": "Helena Costa", "phone": "+5511955550005", "relation": "moradora", "is_responsible": True,
+                 "is_payer": True, "cpf_cnpj": "01152449303"},
+     "slots": [{"weekday": d, "start": "14:00", "duration_minutes": 120, "category": "diarista"} for d in (1, 4)],
+     "tasks": [{"title": "Banheiro", "suggested_time": "14:00"}, {"title": "Cozinha", "suggested_time": "14:40"},
+               {"title": "Sala e varanda", "suggested_time": "15:20"}]},
+]
+DIARISTA_AVAIL = [(d, "08:00", "18:00") for d in range(1, 7)]
+
+
+def apply_demo_cleaning(app, db, admin_id: int) -> str | None:
+    """Cria a parte de limpeza da demonstração (Eça Cleaner) se ainda não existe. Roda também num banco que
+    já tinha a demonstração do cuidado, então dá para ligar a limpeza no Heroku só rodando o seed de novo."""
+    from homecare.payroll import create_pay_item
+    if db.query("SELECT 1 FROM users WHERE email = %s", ("lia" + DOMAIN,)):
+        return None
+    agency_id = db.query("SELECT agency_id FROM users WHERE id = %s", (admin_id,))[0]["agency_id"]
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s["uid"] = admin_id
+
+    def call(method: str, url: str, body: dict | None = None) -> dict:
+        r = c.open("/api/v1" + url, method=method, json=body if body is not None else {})
+        if r.status_code >= 400:
+            raise SystemExit(f"{method} {url} -> {r.status_code} {r.get_json()}")
+        return r.get_json()
+
+    ids = {}
+    for d in DIARISTAS:
+        cid = call("POST", "/caregivers", d)["id"]
+        ids[d["name"]] = cid
+        call("PUT", f"/caregivers/{cid}/availability",
+             {"windows": [{"weekday": w, "start": a, "end": b} for w, a, b in DIARISTA_AVAIL]})
+    db.query("UPDATE users SET status = 'active' WHERE id = ANY(%s)", (list(ids.values()),))
+    db.query("INSERT INTO consents (user_id, purpose, terms_version) SELECT unnest(%s::bigint[]), "
+             "'contrato_e_privacidade', 'demo'", (list(ids.values()),))
+    today = datetime.now(TZ).date()
+    homes = []
+    for home, who in zip(CLEANING_HOMES, ("Lia Martins", "Joana Prado")):
+        pid = call("POST", "/patients", home["patient"])["id"]
+        homes.append((pid, ids[who], home))
+        call("POST", f"/patients/{pid}/contacts", home["contact"])
+        slots = [{**sl, "preferred_caregiver_id": ids[who]} for sl in home["slots"]]
+        call("POST", f"/patients/{pid}/care-plan", {"valid_from": today.isoformat(), "slots": slots, "tasks": home["tasks"]})
+    # Cliente da limpeza com login (portal em amarelo): o Marcos vê a casa dele em /familia.
+    marcos = CLEANING_HOMES[0]["contact"]
+    uid = db.query("INSERT INTO users (agency_id, role, name, email, phone, status) VALUES (%s, 'family', %s, %s, %s, "
+                   "'active') RETURNING id", (agency_id, marcos["name"], "cliente" + DOMAIN, marcos["phone"]))[0]["id"]
+    db.query("UPDATE patient_contacts SET user_id = %s WHERE patient_id = %s AND name = %s", (uid, homes[0][0], marcos["name"]))
+    db.query("INSERT INTO consents (user_id, purpose, terms_version) VALUES (%s, 'contrato_e_privacidade', 'demo')", (uid,))
+
+    # Escala: a diarista preferida de cada casa; uma visita fica em aberto para a demonstração.
+    filled = 0
+    gaps = [g for g in c.get("/api/v1/schedule/gaps?days=21").get_json() if g["patient_id"] in {h[0] for h in homes}]
+    for i, g in enumerate(gaps):
+        if i == 3:
+            continue
+        cands = [x for x in c.get(f"/api/v1/shifts/{g['id']}/candidates").get_json() if x["eligible"]]
+        if cands:
+            filled += c.post(f"/api/v1/shifts/{g['id']}/assign", json={"caregiver_id": cands[0]["caregiver_id"],
+                             "confirmed": True, "channel": "phone"}).status_code == 200
+    # Histórico: visitas das duas últimas semanas, realizadas.
+    history = 0
+    with db.connection() as conn, conn.cursor() as cur:
+        for back in range(14, 0, -1):
+            day = today - timedelta(days=back)
+            for pid, cid, home in homes:
+                for sl in home["slots"]:
+                    if sl["weekday"] != day.isoweekday():
+                        continue
+                    starts = datetime(day.year, day.month, day.day, int(sl["start"][:2]), tzinfo=TZ)
+                    ends = starts + timedelta(minutes=sl["duration_minutes"])
+                    cur.execute("INSERT INTO shifts (agency_id, patient_id, starts_at, ends_at, required_category, "
+                                "caregiver_id, status) VALUES (%s, %s, %s, %s, 'diarista', %s, 'completed') RETURNING *",
+                                (agency_id, pid, starts, ends, cid))
+                    sh = cur.fetchone()
+                    cur.execute("INSERT INTO attendances (shift_id, check_in_at, check_out_at, method) VALUES "
+                                "(%s, %s, %s, 'whatsapp')", (sh["id"], starts + timedelta(minutes=2), ends - timedelta(minutes=4)))
+                    cur.execute("INSERT INTO care_notes (shift_id, author_id, body, source) VALUES (%s, %s, %s, 'whatsapp')",
+                                (sh["id"], cid, "Casa limpa. Faltando detergente na área de serviço."))
+                    create_pay_item(cur, sh)
+                    history += 1
+    # Uma visita "agora" para a Lia testar check-in e tarefas pelo app ou pelo simulador.
+    now = datetime.now(timezone.utc)
+    starts = now + timedelta(minutes=10)
+    sid = call("POST", "/shifts", {"patient_id": homes[0][0], "starts_at": starts.isoformat(),
+                                   "ends_at": (starts + timedelta(hours=2)).isoformat(), "category": "diarista"})["id"]
+    c.post(f"/api/v1/shifts/{sid}/assign", json={"caregiver_id": ids["Lia Martins"], "confirmed": True,
+                                                 "channel": "phone", "force": True, "reason": "demonstração"})
+    return (f"Limpeza: {len(ids)} diaristas, {len(homes)} casas, {filled} visitas escaladas, {history} no histórico, "
+            "1 visita agora para a Lia. Contas: lia@, joana@ e cliente@homecare.test (Marcos).")
+
+
 PHONE_ENV = {  # variável -> conta de teste que recebe o celular real
     "SEED_CAREGIVER_PHONE": ("users", "ana" + DOMAIN),
     "SEED_ADMIN_PHONE": ("users", "admin" + DOMAIN),
@@ -112,6 +251,10 @@ def apply_demo_phones(db) -> list[str]:
 
 
 def main() -> int:
+    # No Heroku, a fase de release roda "seed.py --if-demo": só faz algo com DEMO_MODE=1 e é idempotente,
+    # então a demonstração ganha as partes novas (como a limpeza) a cada publicação, sem ninguém rodar nada.
+    if "--if-demo" in sys.argv and os.getenv("DEMO_MODE") != "1":
+        return 0
     os.environ.pop("WA_TOKEN", None)  # o seed nunca manda WhatsApp de verdade
     from heroku_app import get_db
     from homecare import create_app
@@ -122,10 +265,17 @@ def main() -> int:
         db = get_db()
         if db.query("SELECT 1 FROM users WHERE email LIKE %s LIMIT 1", ("%" + DOMAIN,)):
             changed = apply_demo_phones(db)
+            billed = apply_demo_billing(db)
+            admin = db.query("SELECT id FROM users WHERE email = %s", ("admin" + DOMAIN,))
+            cleaning = apply_demo_cleaning(app, db, admin[0]["id"]) if admin else None
             db.close()
+            if cleaning:
+                print(cleaning)
             if changed:
                 print("Telefones da demonstração atualizados: " + ", ".join(changed))
-            else:
+            if billed:
+                print(f"Valor por hora e pagador definidos em {billed} idosos da demonstração.")
+            if not changed and not billed and not cleaning:
                 print("Já existem contas de teste (@homecare.test). Nada a fazer.")
             return 0
         agency = db.query("SELECT id FROM agencies ORDER BY id LIMIT 1")
@@ -197,14 +347,17 @@ def main() -> int:
         with db.connection() as conn, conn.cursor() as cur:
             history = 0
             for back in range(14, 0, -1):
-                for pid, who, start_h, hours in ((pids[0], "Ana Souza", 7, 8), (pids[1], "Carla Dias", 8, 4)):
+                for pid, who, start_h, hours in ((pids[0], "Ana Souza", 7, 8), (pids[1], "Carla Dias", 8, 4),
+                                                 (pids[2], "Bruno Lima", 22, 8)):
                     day = today - timedelta(days=back)
                     if pid == pids[1] and day.isoweekday() > 5:
+                        continue
+                    if pid == pids[2] and day.isoweekday() not in (1, 3, 5):
                         continue
                     starts = datetime(day.year, day.month, day.day, start_h, tzinfo=TZ)
                     ends = starts + timedelta(hours=hours)
                     cid = cg_ids[who]
-                    cat = "cuidador" if who == "Ana Souza" else "tecnico_enfermagem"
+                    cat = "tecnico_enfermagem" if who == "Carla Dias" else "cuidador"
                     cur.execute("INSERT INTO shifts (agency_id, patient_id, starts_at, ends_at, required_category, "
                                 "caregiver_id, status) VALUES (%s, %s, %s, %s, %s, %s, 'completed') RETURNING *",
                                 (agency_id, pid, starts, ends, cat, cid))
@@ -229,12 +382,16 @@ def main() -> int:
                                                          "channel": "phone", "force": True, "reason": "demonstração"})
         now_ok = r.status_code == 200
         changed = apply_demo_phones(db)
+        apply_demo_billing(db)
+        cleaning = apply_demo_cleaning(app, db, admin_id)
 
         db.close()
     print(f"Pronto: {len(cg_ids)} profissionais, {len(pids)} idosos, {filled} plantões escalados, "
           f"{history} plantões no histórico" + (", 1 plantão agora para a Ana" if now_ok else "") + ".")
     print("Contas de teste: admin@homecare.test, coordenacao@homecare.test, ana@, bruno@, carla@, diego@homecare.test "
           "e familia@homecare.test (sobrinha da Dona Lúcia).")
+    if cleaning:
+        print(cleaning)
     print("Com DEMO_MODE=1, entre por /entrar sem senha. Sem DEMO_MODE, use o código por WhatsApp (simulado).")
     if changed:
         print("Telefones reais da demonstração: " + ", ".join(changed))
@@ -242,4 +399,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if "--if-demo" in sys.argv:
+        # Na release, um problema na demonstração nunca pode travar a publicação do app.
+        try:
+            main()
+        except (Exception, SystemExit) as exc:  # noqa: BLE001
+            print(f"seed da demonstração não rodou: {exc}")
+        sys.exit(0)
     sys.exit(main())

@@ -1,7 +1,8 @@
 """Portal da família (Eça Família): quem contrata quer saber se tem alguém lá e como foi o dia.
 
 A família vê só os idosos de quem é contato (patient_contacts.user_id), só o nome de quem cuida
-e a linha do tempo do dia em linguagem de casa. Nada de telefone, valores ou dados de outros idosos."""
+e a linha do tempo do dia em linguagem de casa, e as faturas a pagar. Nada de telefone,
+valor de salário ou dados de outros idosos."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -92,3 +93,21 @@ def family_overview():
         out = [{"id": p["id"], "name": p["name"], "relation": p["relation"],
                 "day": _day(cur, p, tz, now), "week": _week(cur, p, tz, now)} for p in pats]
     return jsonify(to_json({"name": me_["name"], "patients": out, "generated_at": now}))
+
+
+@api.get("/family/invoices")
+@require_role("family")
+def family_invoices():
+    """Faturas emitidas para os idosos da família: link de pagamento do Asaas e Pix copia e cola.
+    Rascunhos e canceladas não aparecem."""
+    me_ = current()
+    with get_db().connection() as conn, conn.cursor() as cur:
+        ids = [p["id"] for p in _patients(cur, me_["id"])]
+        cur.execute(
+            "SELECT i.id, i.patient_id, p.name AS patient_name, i.starts_on, i.ends_on, i.minutes, i.amount_cents, "
+            "i.due_date, i.status, i.invoice_url, i.pix_payload, i.paid_at "
+            "FROM invoices i JOIN patients p ON p.id = i.patient_id "
+            "WHERE i.patient_id = ANY(%s) AND i.status IN ('pending', 'overdue', 'paid', 'refunded') "
+            "ORDER BY (i.status IN ('pending', 'overdue')) DESC, i.due_date DESC LIMIT 24", (ids,))
+        rows = cur.fetchall()
+    return jsonify(to_json({"invoices": rows}))

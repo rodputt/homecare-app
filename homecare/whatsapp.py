@@ -23,7 +23,7 @@ from psycopg.types.json import Jsonb
 
 from heroku_app import get_db
 
-from .messages import KINDS, in_window
+from .messages import KINDS, render, in_window
 
 log = logging.getLogger(__name__)
 PEER = re.compile(r"^[1-9][0-9]{7,14}$")
@@ -267,7 +267,7 @@ def dispatch_outbox(tr: Any = None, limit: int = 50) -> dict:
             if peers is not None and not tr.simulated and to not in peers:
                 status, error = "skipped", "fora da lista do piloto (WA_ALLOWED_PEERS)"
             elif row["kind"] in ("text",) or in_window(row["wa_last_inbound_at"], datetime.now(timezone.utc)):
-                meta_id = tr.send_free(to, kind.render(params))
+                meta_id = tr.send_free(to, render(row["kind"], params))
                 status = "simulated" if tr.simulated else "sent"
             elif kind.template:
                 meta_id = tr.send_template(to, kind.template, [params[k] for k in kind.template_params],

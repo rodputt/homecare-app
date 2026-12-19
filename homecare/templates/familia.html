@@ -7,6 +7,6 @@
     <form method="post" action="/logout" class="hc-inline"><button class="hc-linkbtn" type="submit">Sair</button></form>
   </span>
 </header>
-<main class="hc-app" id="view" data-uid="{{ user.id }}"></main>
+<main class="hc-app" id="view" data-line="{{ line }}" data-uid="{{ user.id }}"></main>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/familia.js') }}"></script>{% endblock %}
