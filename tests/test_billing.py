@@ -99,7 +99,7 @@ class FakeAsaas:
     """Asaas de mentira guardando clientes e cobranças, com a mesma busca por externalReference."""
 
     def __init__(self):
-        self.customers, self.payments, self.calls, self.fail_next = {}, {}, [], None
+        self.customers, self.payments, self.calls, self.fail_next, self.webhooks = {}, {}, [], None, {}
 
     def __call__(self, method, path, *, json=None, params=None):
         from homecare.asaas import AsaasError
@@ -128,6 +128,16 @@ class FakeAsaas:
         if method == "DELETE":
             self.payments.pop(path.rsplit("/", 1)[1])
             return {"deleted": True}
+        if path == "/webhooks" and method == "GET":
+            return {"data": list(self.webhooks.values())}
+        if path == "/webhooks":
+            wid = f"wh_{len(self.webhooks) + 1}"
+            self.webhooks[wid] = {"id": wid, **json}
+            return self.webhooks[wid]
+        if path.startswith("/webhooks/") and method == "PUT":
+            wid = path.rsplit("/", 1)[1]
+            self.webhooks[wid] = {"id": wid, **json}
+            return self.webhooks[wid]
         if path == "/finance/balance":
             return {"balance": 123.45}
         raise AsaasError(f"rota não simulada {method} {path}")
@@ -230,3 +240,23 @@ def test_issue_requires_payer_document_with_asaas(api, db, team, fake_asaas):
     r = api.post(f"/invoices/{inv['id']}/issue")
     assert r.status_code == 422 and "pagador" in r.json["error"]
     assert date.fromisoformat(inv["due_date"])
+
+
+def test_one_click_webhook_with_derived_token(api, app, db, team, billable, fake_asaas, monkeypatch):
+    monkeypatch.delenv("ASAAS_WEBHOOK_TOKEN")
+    assert api.get("/billing/status").json["webhook"] == "off"
+    assert api.post("/billing/webhook").status_code == 200
+    assert api.post("/billing/webhook").status_code == 200  # de novo: corrige, não duplica
+    assert len(fake_asaas.webhooks) == 1
+    wh = fake_asaas.webhooks["wh_1"]
+    assert wh["url"].endswith("/webhooks/asaas") and "PAYMENT_RECEIVED" in wh["events"] and "TRANSFER_DONE" in wh["events"]
+    token = wh["authToken"]
+    assert len(token) == 64
+    assert api.get("/billing/status").json["webhook"] == "on"
+    inv = drafts(api)["created"][0]
+    api.post(f"/invoices/{inv['id']}/issue")
+    event = {"id": "evt_x", "event": "PAYMENT_RECEIVED", "payment": {"id": "pay_1", "status": "RECEIVED"}}
+    c = app.test_client()
+    assert c.post("/webhooks/asaas", json=event, headers={"asaas-access-token": "errado"}).status_code == 401
+    assert c.post("/webhooks/asaas", json=event, headers={"asaas-access-token": token}).status_code == 200
+    assert db.query("SELECT status FROM invoices WHERE id = %s", (inv["id"],))[0]["status"] == "paid"

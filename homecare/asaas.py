@@ -12,20 +12,22 @@ Repasse (saída):
 - Envio: POST /v3/transfers com value, operationType PIX, pixAddressKey e pixAddressKeyType; header access_token.
   A criação não significa pagamento feito: o status final chega pelo webhook (TRANSFER_DONE, TRANSFER_FAILED...).
 - Webhook: /webhooks/asaas, autenticado pelo header asaas-access-token (token definido ao criar o webhook
-  no Asaas, guardado em ASAAS_WEBHOOK_TOKEN). Eventos são idempotentes pelo id do evento.
+  no Asaas: ASAAS_WEBHOOK_TOKEN, ou derivado do SECRET_KEY). O painel cadastra o webhook pela API
+  (POST /v3/webhooks) com um clique. Eventos são idempotentes pelo id do evento.
 
-Configuração: ASAAS_API_KEY e ASAAS_ENV (sandbox | production). Sem chave, o pagamento é manual:
+Configuração: ASAAS_API_KEY e ASAAS_ENV (sandbox | production; sandbox se faltar). Sem chave, o pagamento é manual:
 o admin paga no banco e registra a referência no app.
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import logging
 import os
 from typing import Any
 
 import requests
-from flask import Blueprint, abort, request
+from flask import Blueprint, abort, current_app, request
 from psycopg.types.json import Jsonb
 
 from heroku_app import get_db
@@ -141,6 +143,42 @@ def sandbox_confirm(payment_id: str) -> dict:
     return _call("POST", f"/sandbox/payment/{payment_id}/confirm")
 
 
+WEBHOOK_EVENTS = [
+    "PAYMENT_CONFIRMED", "PAYMENT_RECEIVED", "PAYMENT_OVERDUE", "PAYMENT_REFUNDED", "PAYMENT_DELETED",
+    "PAYMENT_RESTORED", "PAYMENT_RECEIVED_IN_CASH_UNDONE",
+    "TRANSFER_PENDING", "TRANSFER_IN_BANK_PROCESSING", "TRANSFER_BLOCKED", "TRANSFER_DONE", "TRANSFER_FAILED",
+    "TRANSFER_CANCELLED",
+]
+
+
+def webhook_token() -> str:
+    """Senha do webhook: ASAAS_WEBHOOK_TOKEN se existir; senão derivada do SECRET_KEY do app (64 caracteres),
+    para o admin ligar a baixa automática com um clique, sem criar outra variável."""
+    explicit = os.getenv("ASAAS_WEBHOOK_TOKEN", "")
+    if explicit:
+        return explicit
+    secret = str(current_app.secret_key or "")
+    return hmac.new(secret.encode(), b"asaas-webhook-v1", hashlib.sha256).hexdigest() if secret else ""
+
+
+def webhook_state(url: str) -> dict | None:
+    """O webhook do Asaas que aponta para a nossa URL (ativo, pausado por falhas...), ou None."""
+    for w in _call("GET", "/webhooks", params={"limit": 100}).get("data") or []:
+        if str(w.get("url", "")).rstrip("/") == url.rstrip("/"):
+            return w
+    return None
+
+
+def ensure_webhook(url: str, email: str) -> dict:
+    """Cadastra (ou corrige) o webhook no Asaas com a nossa URL, a nossa senha e os eventos de cobrança e Pix."""
+    body = {"name": "Eça Home Care", "url": url, "email": email, "enabled": True, "interrupted": False,
+            "apiVersion": 3, "authToken": webhook_token(), "sendType": "SEQUENTIALLY", "events": WEBHOOK_EVENTS}
+    found = webhook_state(url)
+    if found:
+        return _call("PUT", f"/webhooks/{found['id']}", json=body)
+    return _call("POST", "/webhooks", json=body)
+
+
 STATUS_MAP = {"DONE": "done", "FAILED": "failed", "CANCELLED": "failed", "PENDING": "processing",
               "BANK_PROCESSING": "processing", "BLOCKED": "processing"}
 
@@ -149,7 +187,7 @@ webhook = Blueprint("asaas", __name__)
 
 @webhook.post("/webhooks/asaas")
 def asaas_webhook():
-    token = os.getenv("ASAAS_WEBHOOK_TOKEN", "")
+    token = webhook_token()
     if not token:
         abort(503)
     if not hmac.compare_digest(request.headers.get("asaas-access-token", "").encode(), token.encode()):

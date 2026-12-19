@@ -611,15 +611,22 @@
         h("ol", { class: "hc-howto" },
           h("li", {}, "Crie a conta no Asaas (para testar: ", h("a", { href: "https://sandbox.asaas.com", target: "_blank", rel: "noopener" }, "sandbox.asaas.com"), ", grátis)."),
           h("li", {}, "Em Integrações > Chaves de API, gere a chave."),
-          h("li", {}, "No Heroku, em Config Vars: ", h("code", {}, "ASAAS_API_KEY"), " (a chave), ", h("code", {}, "ASAAS_ENV"), " = sandbox ou production, e ", h("code", {}, "ASAAS_WEBHOOK_TOKEN"), " (uma senha que você inventa)."),
-          h("li", {}, "No Asaas, em Integrações > Webhooks, cadastre ", h("code", {}, st.webhook_url), " com a mesma senha, eventos de cobrança e de transferência.")));
+          h("li", {}, "No Heroku, em Config Vars, crie ", h("code", {}, "ASAAS_API_KEY"), " com a chave (e ", h("code", {}, "ASAAS_ENV"), " = sandbox ou production)."),
+          h("li", {}, "Volte aqui e clique em Ligar baixa automática: o app cadastra o webhook no Asaas sozinho.")));
     }
     const sandbox = st.env === "sandbox";
+    if (st.error) {
+      return h("section", { class: "hc-card hc-stack hc-conn" }, h("div", { class: "hc-eyebrow" }, "Conta de recebimento"),
+        h("h2", {}, "O Asaas recusou a conexão"), h("p", {}, `${st.error}. Confira se a chave em ASAAS_API_KEY é do mesmo ambiente que ASAAS_ENV (${st.env}).`));
+    }
+    const WH = { on: ["st-active", "baixa automática ligada"], paused: ["st-failed", "webhook pausado no Asaas"], off: ["st-unknown", "baixa automática desligada"] };
+    const turnOn = st.webhook !== "on" ? btn(st.webhook === "paused" ? "Religar baixa automática" : "Ligar baixa automática", (e) =>
+      act(e.target, () => post("/api/v1/billing/webhook").then(receivables), "Webhook cadastrado no Asaas"), "hc-sm") : null;
     return h("section", { class: "hc-card hc-stack hc-conn" },
       h("div", { class: "hc-row hc-between" },
         h("div", {}, h("div", { class: "hc-eyebrow" }, "Conta de recebimento"), h("h2", {}, sandbox ? "Asaas conectado, modo teste" : "Asaas conectado")),
         h("div", { class: "hc-row" }, h("span", { class: `hc-chip ${sandbox ? "st-unknown" : "st-active"}` }, sandbox ? "sandbox: dinheiro de mentira" : "produção"),
-          h("span", { class: `hc-chip ${st.webhook ? "st-active" : "st-failed"}` }, st.webhook ? "baixa automática ligada" : "webhook sem senha"))),
+          h("span", { class: `hc-chip ${WH[st.webhook][0]}` }, WH[st.webhook][1]), turnOn)),
       h("div", { class: "hc-flow" },
         h("div", {}, h("strong", {}, "1. Fatura"), h("span", {}, "Horas realizadas × valor por hora do idoso")),
         h("div", {}, h("strong", {}, "2. Link para a família"), h("span", {}, "Pelo WhatsApp e no portal Eça Família")),

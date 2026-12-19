@@ -30,12 +30,40 @@ def _range() -> tuple[date, date]:
 def billing_status():
     """Como está a ligação com o Asaas: conectado ou não, teste (sandbox) ou produção, webhook e saldo."""
     on = asaas.configured()
+    url = _webhook_url()
+    webhook, error = None, None
+    if on:
+        try:
+            w = asaas.webhook_state(url)
+            webhook = "off" if w is None else ("paused" if w.get("interrupted") or not w.get("enabled") else "on")
+        except asaas.AsaasError as exc:
+            error = str(exc)
     return jsonify({
-        "connected": on, "env": asaas.env() if on else None,
-        "webhook": bool(os.getenv("ASAAS_WEBHOOK_TOKEN")),
-        "webhook_url": (os.getenv("BASE_URL") or request.url_root).rstrip("/") + "/webhooks/asaas",
-        "balance_cents": asaas.balance_cents() if on else None,
+        "connected": on, "env": asaas.env() if on else None, "error": error,
+        "webhook": webhook, "webhook_url": url,
+        "balance_cents": asaas.balance_cents() if on and not error else None,
     })
+
+
+def _webhook_url() -> str:
+    return (os.getenv("BASE_URL") or request.url_root).rstrip("/") + "/webhooks/asaas"
+
+
+@api.post("/billing/webhook")
+@require_role("admin")
+def billing_webhook():
+    """Liga a baixa automática: cadastra no Asaas o webhook com a URL do app, a senha e os eventos certos."""
+    if not asaas.configured():
+        raise ApiError(409, "conecte o Asaas antes (ASAAS_API_KEY)")
+    me_ = current()
+    try:
+        w = asaas.ensure_webhook(_webhook_url(), me_.get("email") or "contato@eca.app")
+    except asaas.AsaasError as exc:
+        raise ApiError(502, f"Asaas: {exc}") from None
+    with get_db().connection() as conn, conn.cursor() as cur:
+        audit(cur, me_["agency_id"], me_["id"], "asaas:webhook", "agencies", me_["agency_id"],
+              after={"url": w.get("url"), "events": len(w.get("events") or [])})
+    return jsonify({"ok": True, "webhook": "on"})
 
 
 @api.get("/billing/preview")
