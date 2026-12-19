@@ -7,10 +7,10 @@
 </header>
 <main class="hc-app" id="view" data-line="{{ line }}" data-uid="{{ user.id }}" data-name="{{ user.name }}" data-phone="{{ user.phone or '' }}" data-email="{{ user.email or '' }}"></main>
 <nav class="hc-tabbar" aria-label="Seções">
-  <a href="#/hoje">Hoje</a>
-  <a href="#/agenda">Agenda</a>
-  <a href="#/extrato">Ganhos</a>
-  <a href="#/perfil">Perfil</a>
+  <a href="#/hoje" data-icon="home">Hoje</a>
+  <a href="#/agenda" data-icon="calendar">Agenda</a>
+  <a href="#/extrato" data-icon="wallet">Ganhos</a>
+  <a href="#/perfil" data-icon="user">Perfil</a>
 </nav>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/app.js') }}"></script>{% endblock %}

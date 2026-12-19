@@ -140,6 +140,56 @@ const HC = (() => {
   const WEEKDAYS = ["", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
   const chip = (status, label) => h("span", { class: `hc-chip st-${status}` }, label || STATUS[status] || status);
 
+
+  /* Ícones de traço fino (24 x 24, traço 1.6, sem cor: herdam a do texto), no estilo do I'm AFK.
+     Ícone nunca vem sozinho quando a ação não é óbvia: vai com uma palavra, ou com aria-label. */
+  const ICONS = {
+    home: ["M3 10.5 12 3l9 7.5", "M5 9v12h14V9", "M10 21v-6h4v6"],
+    calendar: ["M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M3 10h18", "M8 3v4", "M16 3v4"],
+    wallet: ["M5 6h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z", "M3 10h18", "M15.5 15h2"],
+    user: ["M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8z", "M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"],
+    people: ["M9 4.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z", "M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5", "M16 4.6a3.2 3.2 0 0 1 0 6.3", "M18 14.8c2 .6 3.2 2.4 3.6 5.2"],
+    clock: ["M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z", "M12 7.5V12l3 2"],
+    timer: ["M12 5a8 8 0 1 1 0 16 8 8 0 0 1 0-16z", "M12 9.5V13", "M9.5 2.5h5"],
+    pin: ["M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z", "M12 7a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"],
+    check: ["M5 12.5 10 17.5 19 7"],
+    x: ["M6.5 6.5l11 11", "M17.5 6.5l-11 11"],
+    camera: ["M4 8.5h3.2L9 6h6l1.8 2.5H20V19H4z", "M12 10.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"],
+    note: ["M6 3h8.5L19 7.5V21H6z", "M9.5 12h6", "M9.5 16h6"],
+    alert: ["M12 3.5 2.8 19.5h18.4z", "M12 10v4", "M12 16.9v.2"],
+    logout: ["M14 4h5v16h-5", "M9.5 8 5.5 12l4 4", "M5.5 12h10"],
+    shield: ["M12 3 4.5 6v5.5c0 4.6 3.2 8.3 7.5 9.5 4.3-1.2 7.5-4.9 7.5-9.5V6z"],
+    doc: ["M6 3h8.5L19 7.5V21H6z", "M14 3v5h5"],
+    help: ["M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z", "M9.6 9.4a2.5 2.5 0 1 1 3.3 2.4c-.6.3-.9.8-.9 1.5v.4", "M12 16.8v.2"],
+    location: ["M4 11 20 4l-7 16-2-7z"],
+    chat: ["M4 5h16v11H9.5L5 20v-4H4z"],
+    chart: ["M5 20v-8", "M12 20V5", "M19 20v-5", "M3 20.5h18"],
+    phone: ["M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M11 18h2"],
+    mail: ["M4 6h16v12H4z", "M4.5 6.5 12 12l7.5-5.5"],
+    arrow: ["M5 12h14", "M13 6l6 6-6 6"],
+    list: ["M9 6h11", "M9 12h11", "M9 18h11", "M4.5 6h.1", "M4.5 12h.1", "M4.5 18h.1"],
+    copy: ["M9 9h11v11H9z", "M15 9V4H4v11h5"],
+    link: ["M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
+  };
+  const SVG = "http://www.w3.org/2000/svg";
+  function icon(name, cls = "") {
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", `hc-ic ${cls}`.trim());
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    for (const d of ICONS[name] || []) {
+      const p = document.createElementNS(SVG, "path");
+      p.setAttribute("d", d);
+      svg.append(p);
+    }
+    return svg;
+  }
+  /* Uma linha curta com ícone na frente: "relógio 07:00–15:00", "pino endereço". */
+  const meta = (name, ...text) => h("p", { class: "hc-meta" }, icon(name), h("span", {}, ...text));
+  /* Barras de navegação feitas no template: cada link com data-icon ganha o ícone. */
+  for (const a of document.querySelectorAll("[data-icon]")) a.prepend(icon(a.dataset.icon));
+
   function field(label, input) { return h("label", { class: "hc-field" }, h("span", {}, label), input); }
 
   function formData(form) {
@@ -163,5 +213,5 @@ const HC = (() => {
   }
 
   return { api, get, post, patch, put, del, h, clear, toast, act, time, day, date, dayTime, range, money, localDate,
-           STATUS, CATEGORY, LINE, LINE_OF, speak, lineChip, WEEKDAYS, chip, field, formData, logout, TZ };
+           STATUS, CATEGORY, LINE, LINE_OF, speak, lineChip, WEEKDAYS, chip, field, formData, logout, TZ, icon, meta };
 })();
