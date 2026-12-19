@@ -20,8 +20,10 @@ enum AppConfig {
         URL(string: path, relativeTo: baseURL)?.absoluteURL ?? baseURL
     }
 
+    /// O site e o mesmo endereço com ou sem "www." (o domínio pode redirecionar de um para o outro).
     static func isOurs(_ url: URL) -> Bool {
-        url.host == baseURL.host && url.port == baseURL.port
+        func bare(_ host: String?) -> String? { host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } }
+        return bare(url.host) == bare(baseURL.host) && url.port == baseURL.port
     }
 }
 
