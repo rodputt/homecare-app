@@ -47,9 +47,11 @@ def create_app(config: dict | None = None) -> Flask:
     from .accounts import bp as accounts_bp
     from .api import api
     from .asaas import webhook as asaas_webhook
+    from .nativo import bp as nativo_bp
     from .web import bp as web_bp
     from .whatsapp import webhook
     app.register_blueprint(web_bp)
+    app.register_blueprint(nativo_bp)
     app.register_blueprint(api)
     app.register_blueprint(accounts_bp)
     app.register_blueprint(webhook)

@@ -1,0 +1,13 @@
+/* Só dentro do app nativo (EcaApp-iOS no User-Agent): o app tem a própria barra de abas e a própria
+   barra de status, então o site esconde a dele e não reserva espaço embaixo. */
+.hc-nativo .hc-tabbar { display: none; }
+.hc-nativo .hc-app { padding-bottom: var(--hc-space-6); }
+.hc-nativo { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; overscroll-behavior-y: none; }
+.hc-nativo .hc-doc-foot { margin-bottom: var(--hc-space-6); }
+.hc-review { margin-top: var(--hc-space-4); }
+.hc-review summary { cursor: pointer; text-align: center; }
+.hc-review form { margin-top: var(--hc-space-3); }
+.hc-doc h2 { margin-top: var(--hc-space-5); }
+.hc-doc ul { padding-left: 1.2em; }
+.hc-doc li { margin: .35em 0; }
+.hc-doc-logo { height: 28px; }

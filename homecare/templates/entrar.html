@@ -4,6 +4,9 @@
 <main class="hc-narrow hc-stack">
   <img class="hc-logo-hero" src="{{ url_for('static', filename='brand/eca-logo.svg') }}" alt="Eça">
   <p class="hc-tagline">A casa continua sua.</p>
+  {% if excluida %}
+  <div class="hc-msg hc-ok" role="status">Sua conta foi excluída. Seu celular e seu e-mail saíram do cadastro.</div>
+  {% endif %}
   {% if error %}
   <div class="hc-msg hc-err" role="alert">
     {% if error == "sem-conta" %}Não encontramos uma conta com esse e-mail. Peça à coordenação para cadastrar você.
@@ -13,7 +16,7 @@
   </div>
   {% endif %}
 
-  {% if google %}
+  {% if google and not nativo %}
   <section class="hc-card hc-stack">
     <h2>Equipe da empresa</h2>
     <a class="hc-btn hc-block" href="{{ url_for('google_login.start') }}">Entrar com Google</a>
@@ -37,12 +40,24 @@
     </form>
   </section>
 
-  {% if demo %}
+  {% if demo and not nativo %}
   <section class="hc-card hc-stack" id="demo-box">
     <h2>Contas de teste</h2>
     <p class="hc-muted">Modo demonstração: entre com um clique em qualquer conta de teste.</p>
     <div id="demo-list" class="hc-stack"></div>
   </section>
+  {% endif %}
+  <p class="hc-small hc-muted">Ao entrar você concorda com os <a href="/termos">termos de uso</a> e a <a href="/privacidade">política de privacidade</a>. Para maiores de 18 anos.</p>
+
+  {% if nativo %}
+  <details class="hc-review" id="review-box">
+    <summary class="hc-small hc-muted">Entrada para a revisão da loja</summary>
+    <form id="review-form" class="hc-stack">
+      <label class="hc-field"><span>Código de revisão</span>
+        <input name="code" autocomplete="off" autocapitalize="characters" required></label>
+      <button class="hc-btn hc-block" type="submit">Entrar</button>
+    </form>
+  </details>
   {% endif %}
 </main>
 {% endblock %}

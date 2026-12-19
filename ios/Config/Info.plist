@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Eça</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>pt-BR</string>
+	<key>EcaBaseURL</key>
+	<string>$(ECA_BASE_URL)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>A Eça usa sua localização no check-in e no check-out, para confirmar a chegada à casa do idoso, e durante o plantão, para a coordenação acompanhar o atendimento. Fora do plantão, só se você ligar o compartilhamento no Perfil.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>A Eça usa a câmera quando você tira uma foto para anexar à anotação do plantão.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>A Eça abre suas fotos quando você escolhe uma imagem para anexar à anotação do plantão.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

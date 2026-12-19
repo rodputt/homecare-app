@@ -1,0 +1,11 @@
+build/
+DerivedData/
+output/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+*.xcarchive
+*.ipa
+*.p8
+*.mobileprovision
+build.log

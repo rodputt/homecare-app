@@ -22,6 +22,18 @@
   });
   document.getElementById("code-back").addEventListener("click", () => { ver.hidden = true; req.hidden = false; });
 
+  // Só no app: o código das notas da revisão da Apple/Google abre a conta de demonstração.
+  const review = document.getElementById("review-form");
+  if (review) {
+    review.addEventListener("submit", (e) => {
+      e.preventDefault();
+      act(review.querySelector("button"), async () => {
+        const r = await post("/app/revisao", { code: review.elements.code.value });
+        location.href = r.next;
+      });
+    });
+  }
+
   const list = document.getElementById("demo-list");
   if (list) {
     const ROLE = { admin: "Admin", coordinator: "Coordenação", caregiver: "Cuidador(a)", family: "Família" };

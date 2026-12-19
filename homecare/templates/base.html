@@ -8,10 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='brand/hc.css') }}">
+  {% if nativo %}<link rel="stylesheet" href="{{ url_for('static', filename='brand/nativo.css') }}">{% endif %}
 </head>
-<body class="hc">
+<body class="hc{% if nativo %} hc-nativo{% endif %}">
 {% block body %}{% endblock %}
 <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+{% if nativo %}<script src="{{ url_for('static', filename='js/nativo.js') }}"></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

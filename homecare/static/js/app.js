@@ -199,6 +199,8 @@
         h("dt", {}, "Nome"), h("dd", {}, v.name), h("dt", {}, "Celular"), h("dd", { class: "hc-mono" }, v.phone || "—"),
         h("dt", {}, "E-mail"), h("dd", {}, v.email || "—"))),
       h("p", { class: "hc-small hc-muted" }, "Para mudar seus dados ou a chave Pix, fale com a coordenação. Tudo também funciona pelo WhatsApp com a Dona Claudia: mande AJUDA."),
+      h("a", { class: "hc-btn hc-ghost hc-block", href: "/conta" }, "Minha conta"),
+      h("p", { class: "hc-small hc-muted" }, h("a", { href: "/privacidade" }, "Privacidade"), " · ", h("a", { href: "/termos" }, "Termos"), " · ", h("a", { href: "/suporte" }, "Suporte")),
       h("form", { method: "post", action: "/logout" }, h("button", { class: "hc-btn hc-ghost hc-block", type: "submit" }, "Sair")));
   }
 
