@@ -126,8 +126,15 @@ def store_webhook(payload: dict) -> int:
                 if change.get("field") != "messages" or v.get("metadata", {}).get("phone_number_id") != phone_id:
                     continue
                 for st in v.get("statuses", []):
-                    cur.execute("UPDATE wa_outbox SET delivery = %s WHERE meta_id = %s",
-                                (str(st.get("status", ""))[:20], str(st.get("id", ""))))
+                    errs = st.get("errors") or []
+                    err = None
+                    if errs and isinstance(errs[0], dict):  # motivo da falha de entrega (código e texto da Meta)
+                        e = errs[0]
+                        detail = (e.get("error_data") or {}).get("details") or e.get("message") or e.get("title") or ""
+                        err = f"Meta {e.get('code', '')}: {detail}"[:300]
+                    cur.execute("UPDATE wa_outbox SET delivery = %s, last_error = coalesce(%s, last_error) "
+                                "WHERE meta_id = %s",
+                                (str(st.get("status", ""))[:20], err, str(st.get("id", ""))))
                 for m in v.get("messages", []):
                     peer = br_mobile(str(m.get("from", "")))
                     if not PEER.match(peer) or not m.get("id") or (peers is not None and peer not in peers):

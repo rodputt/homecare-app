@@ -296,6 +296,22 @@ def test_webhook_signature_and_storage(app, db, team):
     assert c.get("/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=x&hub.challenge=42").status_code == 403
 
 
+def test_webhook_status_keeps_delivery_error(app, db, team):
+    app.config.update(WA_PHONE_ID="123", WA_ALLOWED_PEERS="5511988880001")
+    db.query("INSERT INTO wa_outbox (phone, kind, status, meta_id) VALUES (%s, 'login_code', 'sent', 'wamid.x') "
+             "RETURNING id", (ANA,))
+    from homecare.whatsapp import store_webhook
+    with app.app_context():
+        store_webhook({"entry": [{"changes": [{"field": "messages", "value": {
+            "metadata": {"phone_number_id": "123"},
+            "statuses": [{"id": "wamid.x", "status": "failed", "errors": [
+                {"code": 131042, "title": "Business eligibility payment issue",
+                 "error_data": {"details": "Message failed to send because there were one or more errors related "
+                                           "to your payment method."}}]}]}}]}]})
+    row = db.query("SELECT delivery, last_error FROM wa_outbox WHERE meta_id = 'wamid.x'")[0]
+    assert row["delivery"] == "failed" and row["last_error"].startswith("Meta 131042: Message failed")
+
+
 def test_simulator_refused_when_whatsapp_configured(api, app, team):
     app.config.update(WA_TOKEN="t", WA_PHONE_ID="1")
     assert api.post("/whatsapp/simulate", {"phone": ANA, "text": "oi"}).status_code == 409
