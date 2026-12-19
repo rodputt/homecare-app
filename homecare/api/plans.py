@@ -11,7 +11,7 @@ from heroku_app import get_db
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
-from ..lines import check_line
+from ..lines import check_line, guard_line
 from ..scheduling import fmt_hhmm
 from ..shifts import agency_tz, generate_shifts, local_midnight, retire_plan_shifts
 from . import api
@@ -41,6 +41,7 @@ def _check_patient(cur: Any, agency_id: int, pid: int) -> dict:
     row = cur.fetchone()
     if row is None:
         raise not_found("idoso")
+    guard_line(row["service_line"], "cliente")
     return row
 
 

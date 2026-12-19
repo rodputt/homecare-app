@@ -65,8 +65,8 @@ def test_seed_creates_demo_data(db):
     assert "Pronto" in out.stdout
     again = subprocess.run([sys.executable, "seed.py"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
     assert "Nada a fazer" in again.stdout
-    # 7 contas do cuidado + 3 da limpeza (Lia, Joana e o cliente Marcos)
-    assert db.query("SELECT count(*) AS n FROM users WHERE email LIKE '%%@homecare.test'")[0]["n"] == 10
+    # 7 contas do cuidado + 3 da limpeza (Lia, Joana e o cliente Marcos) + 2 centrais
+    assert db.query("SELECT count(*) AS n FROM users WHERE email LIKE '%%@homecare.test'")[0]["n"] == 12
     assert db.query("SELECT count(*) AS n FROM patients WHERE service_line = 'cleaning'")[0]["n"] == 2
     assert db.query("SELECT count(*) AS n FROM pay_items")[0]["n"] > 0
 

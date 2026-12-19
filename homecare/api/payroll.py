@@ -14,6 +14,8 @@ from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, query_int, to_json
 from ..payouts import (adjust_item, approve_items, close_period, create_payouts, fail, finalize, get_payout,
                        period_summary)
+from ..lines import cats_for, guard_category, guard_line, line_of_user, staff_line, view_line
+from ..scheduling import LINES
 from . import api
 
 ITEM_SELECT = ("SELECT pi.*, u.name AS caregiver_name, sh.starts_at, sh.ends_at, p.name AS patient_name "
@@ -26,8 +28,8 @@ ITEM_SELECT = ("SELECT pi.*, u.name AS caregiver_name, sh.starts_at, sh.ends_at,
 def list_pay_items():
     """Filtros: status, caregiver_id, period_id. O cuidador vê só os seus."""
     me_ = current()
-    sql = ITEM_SELECT + "WHERE pi.agency_id = %s"
-    params: list = [me_["agency_id"]]
+    sql = ITEM_SELECT + "WHERE pi.agency_id = %s AND pi.caregiver_id IN (SELECT user_id FROM caregivers WHERE category = ANY(%s))"
+    params: list = [me_["agency_id"], cats_for(None if me_["role"] == "caregiver" else view_line())]
     cid = me_["id"] if me_["role"] == "caregiver" else query_int("caregiver_id")
     if cid is not None:
         sql += " AND pi.caregiver_id = %s"
@@ -70,6 +72,8 @@ def adjust(iid: int):
         item = cur.fetchone()
         if item is None:
             raise ApiError(404, "item não encontrado")
+        cur.execute("SELECT category FROM caregivers WHERE user_id = %s", (item["caregiver_id"],))
+        guard_category(cur.fetchone()["category"], "item")
         return jsonify(to_json(adjust_item(cur, item, f.out["minutes"], f.out["reason"], me_)))
 
 
@@ -81,6 +85,7 @@ def _period(cur, agency_id: int, pid: int, lock: bool = False) -> dict:
     row = cur.fetchone()
     if row is None:
         raise ApiError(404, "período não encontrado")
+    guard_line(row["service_line"], "período")
     return row
 
 
@@ -89,7 +94,9 @@ def _period(cur, agency_id: int, pid: int, lock: bool = False) -> dict:
 def list_periods():
     me_ = current()
     with get_db().connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT * FROM pay_periods WHERE agency_id = %s ORDER BY starts_on DESC", (me_["agency_id"],))
+        line = view_line()
+        cur.execute("SELECT * FROM pay_periods WHERE agency_id = %s AND (%s::text IS NULL OR service_line = %s) "
+                    "ORDER BY starts_on DESC, service_line", (me_["agency_id"], line, line))
         return jsonify(to_json(cur.fetchall()))
 
 
@@ -99,17 +106,19 @@ def create_period():
     f = Fields(body())
     f.day("starts_on", required=True)
     f.day("ends_on", required=True)
+    f.choice("service_line", LINES)  # de qual central (o dono escolhe; quem é de uma central, só a sua)
     f.check()
     if f.out["ends_on"] < f.out["starts_on"] or (f.out["ends_on"] - f.out["starts_on"]).days > 31:
         raise ApiError(422, "período de 1 a 32 dias")
     me_ = current()
+    line = staff_line() or f.out.get("service_line") or "care"
     with get_db().connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id FROM pay_periods WHERE agency_id = %s AND starts_on <= %s AND ends_on >= %s",
-                    (me_["agency_id"], f.out["ends_on"], f.out["starts_on"]))
+        cur.execute("SELECT id FROM pay_periods WHERE agency_id = %s AND service_line = %s AND starts_on <= %s "
+                    "AND ends_on >= %s", (me_["agency_id"], line, f.out["ends_on"], f.out["starts_on"]))
         if cur.fetchone():
             raise ApiError(409, "já existe período cobrindo essas datas")
-        cur.execute("INSERT INTO pay_periods (agency_id, starts_on, ends_on) VALUES (%s, %s, %s) RETURNING *",
-                    (me_["agency_id"], f.out["starts_on"], f.out["ends_on"]))
+        cur.execute("INSERT INTO pay_periods (agency_id, starts_on, ends_on, service_line) VALUES (%s, %s, %s, %s) "
+                    "RETURNING *", (me_["agency_id"], f.out["starts_on"], f.out["ends_on"], line))
         row = cur.fetchone()
         audit(cur, me_["agency_id"], me_["id"], "pay_period:create", "pay_periods", row["id"])
     return jsonify(to_json(row)), 201
@@ -313,7 +322,7 @@ def open_dispute():
         d = cur.fetchone()
         from ..messages import notify_staff
         notify_staff(cur, me_["agency_id"], f"{me_['name']} contestou um pagamento: {f.out['reason'][:300]}",
-                     f"dispute:{d['id']}")
+                     f"dispute:{d['id']}", line=line_of_user(cur, item["caregiver_id"]))
         audit(cur, me_["agency_id"], me_["id"], "dispute:open", "disputes", d["id"])
     return jsonify(to_json(d)), 201
 
@@ -323,8 +332,9 @@ def open_dispute():
 def list_disputes():
     me_ = current()
     sql = ("SELECT d.*, u.name AS opened_by_name, pi.minutes, pi.total_cents FROM disputes d "
-           "JOIN users u ON u.id = d.opened_by LEFT JOIN pay_items pi ON pi.id = d.pay_item_id WHERE d.agency_id = %s")
-    params: list = [me_["agency_id"]]
+           "JOIN users u ON u.id = d.opened_by LEFT JOIN pay_items pi ON pi.id = d.pay_item_id WHERE d.agency_id = %s "
+           "AND d.opened_by IN (SELECT user_id FROM caregivers WHERE category = ANY(%s))")
+    params: list = [me_["agency_id"], cats_for(None if me_["role"] == "caregiver" else view_line())]
     if me_["role"] == "caregiver":
         sql += " AND d.opened_by = %s"
         params.append(me_["id"])
@@ -355,6 +365,9 @@ def resolve_dispute(did: int):
         d = cur.fetchone()
         if d is None:
             raise ApiError(404, "contestação aberta não encontrada")
+        cur.execute("SELECT category FROM caregivers WHERE user_id = %s", (d["opened_by"],))
+        cg = cur.fetchone()
+        guard_category(cg and cg["category"], "contestação")
         cur.execute("SELECT * FROM pay_items WHERE id = %s FOR UPDATE", (d["pay_item_id"],))
         item = cur.fetchone()
         cur.execute("SELECT 1 FROM audit_log WHERE entity = 'pay_items' AND entity_id = %s AND action = 'pay_item:approve'",

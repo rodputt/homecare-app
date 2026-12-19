@@ -101,12 +101,18 @@ const HC = (() => {
   const LINE = { care: "Cuidado", cleaning: "Limpeza" };
   const LINE_OF = { cuidador: "care", tecnico_enfermagem: "care", enfermeiro: "care", diarista: "cleaning" };
   const CLEANING_WORDS = [
+    [/\bplantões realizados\b/g, "visitas realizadas"], [/\bplantão realizado\b/g, "visita realizada"],
+    [/\bplantões confirmados\b/g, "visitas confirmadas"], [/\bplantões já escalados\b/g, "visitas já escaladas"],
     [/\bPróximos plantões\b/g, "Próximas visitas"], [/\bNenhum plantão realizado\b/g, "Nenhuma visita realizada"],
     [/\bNenhum plantão\b/g, "Nenhuma visita"],
     [/\bPlantão concluído\b/g, "Visita concluída"], [/\bPlantão confirmado\b/g, "Visita confirmada"],
     [/\bNota do plantão\b/g, "Nota da visita"], [/\bPlantões realizados\b/g, "Visitas realizadas"],
     [/\bneste plantão\b/g, "nesta visita"], [/\bum plantão\b/g, "uma visita"], [/\bdo plantão\b/g, "da visita"],
     [/\bplantões\b/g, "visitas"], [/\bPlantões\b/g, "Visitas"], [/\bplantão\b/g, "visita"], [/\bPlantão\b/g, "Visita"],
+    [/\bos visitas\b/g, "as visitas"], [/\bPagar os cuidadores\b/g, "Pagar as diaristas"],
+    [/\bReceber das famílias\b/g, "Receber dos clientes"], [/\bfamílias\b/g, "clientes"],
+    [/\bIdosos\b/g, "Clientes"], [/\bIdoso\b/g, "Cliente"], [/\bCuidadores\b/g, "Diaristas"], [/\bCuidador\b/g, "Diarista"],
+    [/\bcuidadores\b/g, "diaristas"],
     [/\bidosos\b/g, "clientes"], [/\bidoso\b/g, "cliente"], [/\bFamília\b/g, "Minha casa"],
     [/\bequipe de cuidado\b/g, "equipe de limpeza"], [/\bQuem cuidou\b/g, "Quem limpou"],
   ];
@@ -130,7 +136,7 @@ const HC = (() => {
       else if (n.nodeType === Node.ELEMENT_NODE) rewrite(n);
     }))).observe(document.body, { childList: true, subtree: true });
     rewrite(document.body);
-    const logo = document.querySelector(".hc-apphead-logo");
+    const logo = document.querySelector(".hc-apphead-logo, .hc-brandname img");
     if (logo) {
       // A luz da porta do símbolo acende em amarelo na limpeza.
       logo.src = logo.src.replace(/eca-(simbolo|logo)\.svg$/, "eca-$1-cleaner.svg");

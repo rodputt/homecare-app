@@ -101,11 +101,11 @@ def no_price_problem(patient: dict) -> str | None:
     return "sem valor por visita" if patient.get("service_line") == "cleaning" else "sem valor por hora"
 
 
-def preview(cur: Any, agency_id: int, starts_on: date, ends_on: date) -> list[dict]:
+def preview(cur: Any, agency_id: int, starts_on: date, ends_on: date, line: str | None = None) -> list[dict]:
     """O que cada família deve no período: plantões ainda não faturados x valor/hora do idoso."""
     cur.execute("SELECT id, name, billing_hourly_cents, billing_visit_cents, service_line, status FROM patients "
-                "WHERE agency_id = %s "
-                "ORDER BY name", (agency_id,))
+                "WHERE agency_id = %s AND (%s::text IS NULL OR service_line = %s) "
+                "ORDER BY name", (agency_id, line, line))
     patients = cur.fetchall()
     by_patient: dict[int, list[dict]] = {}
     for s in _billable(cur, agency_id, starts_on, ends_on):
@@ -136,6 +136,8 @@ def create_draft(cur: Any, agency_id: int, patient_id: int, starts_on: date, end
     patient = cur.fetchone()
     if patient is None:
         raise ApiError(404, "idoso não encontrado")
+    from .lines import guard_line
+    guard_line(patient["service_line"], "cliente")
     if no_price_problem(patient):
         what = "por visita" if patient["service_line"] == "cleaning" else "por hora"
         raise ApiError(422, f"{patient['name']}: defina o valor {what} cobrado do cliente")
@@ -166,13 +168,15 @@ def create_draft(cur: Any, agency_id: int, patient_id: int, starts_on: date, end
 
 
 def get_invoice(cur: Any, agency_id: int, invoice_id: int, *, lock: bool = False) -> dict:
-    cur.execute("SELECT i.*, p.name AS patient_name, c.name AS payer_name, c.phone AS payer_phone "
+    cur.execute("SELECT i.*, p.name AS patient_name, p.service_line, c.name AS payer_name, c.phone AS payer_phone "
                 "FROM invoices i JOIN patients p ON p.id = i.patient_id "
                 "LEFT JOIN patient_contacts c ON c.id = i.payer_contact_id "
                 "WHERE i.id = %s AND i.agency_id = %s" + (" FOR UPDATE OF i" if lock else ""), (invoice_id, agency_id))
     row = cur.fetchone()
     if row is None:
         raise ApiError(404, "fatura não encontrada")
+    from .lines import guard_line
+    guard_line(row["service_line"], "fatura")
     return row
 
 

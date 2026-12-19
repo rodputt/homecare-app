@@ -49,6 +49,8 @@ def get_shift(cur: Any, agency_id: int, shift_id: int, *, lock: bool = False) ->
     row = cur.fetchone()
     if row is None:
         raise ApiError(404, "plantão não encontrado")
+    from .lines import guard_category
+    guard_category(row["required_category"], "plantão")
     return row
 
 
@@ -159,9 +161,11 @@ def load_candidates(cur: Any, shift: dict, tz: ZoneInfo, caregiver_ids: list[int
     agency_id = shift["agency_id"]
     w0, w1 = week_bounds(shift["starts_at"], tz)
     lo, hi = w0 - timedelta(days=2), w1 + timedelta(days=2)
+    # Só profissionais da mesma linha (diarista nunca aparece num plantão de cuidado, e o inverso).
+    from .lines import cats_for, line_of_category
     sql = ("SELECT c.*, u.name FROM caregivers c JOIN users u ON u.id = c.user_id "
-           "WHERE c.agency_id = %s AND u.status <> 'disabled'")
-    params: list[Any] = [agency_id]
+           "WHERE c.agency_id = %s AND u.status <> 'disabled' AND c.category = ANY(%s)")
+    params: list[Any] = [agency_id, cats_for(line_of_category(shift["required_category"]))]
     if caregiver_ids is not None:
         sql += " AND c.user_id = ANY(%s)"
         params.append(caregiver_ids)
