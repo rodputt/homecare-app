@@ -52,7 +52,7 @@ Para apontar para um Flask local, troque `ECA_BASE_URL` no projeto (por exemplo 
 | Versão | 1.0.0 (1) | Suba o número do build antes de cada envio |
 | Aparelhos | Só iPhone | |
 | iOS mínimo | 17.0 | |
-| Endereço do site | `ECA_BASE_URL` = endereço do Heroku | Quando houver domínio, troque e gere um build novo |
+| Endereço do site | `ECA_BASE_URL` = `https://somoseca.com` | Trocar pede um build novo |
 
 ## Envio
 

@@ -9,12 +9,11 @@ enum AppConfig {
     /// O site procura `EcaApp-iOS` no User-Agent para esconder a própria barra de abas (homecare/nativo.py).
     static var agent: String { "EcaApp-iOS/\(version)" }
 
-    /// Ajuste `ECA_BASE_URL` no projeto. Hoje é o endereço do Heroku; quando houver domínio, troque aqui
-    /// e gere um build novo (o endereço do Heroku continua funcionando para quem tem a versão anterior).
+    /// Ajuste `ECA_BASE_URL` no projeto (hoje https://somoseca.com). Trocar o endereço pede um build novo.
     static let baseURL: URL = {
         let text = Bundle.main.object(forInfoDictionaryKey: "EcaBaseURL") as? String ?? ""
         if let url = URL(string: text), url.host != nil { return url }
-        return URL(string: "https://eca-homecare-24ce7dd6a7a4.herokuapp.com")!
+        return URL(string: "https://somoseca.com")!
     }()
 
     static func url(_ path: String) -> URL {

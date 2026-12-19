@@ -196,7 +196,7 @@
 		AF000000000000000000000F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ECA_BASE_URL = "https://eca-homecare-24ce7dd6a7a4.herokuapp.com";
+				ECA_BASE_URL = "https://somoseca.com";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
@@ -225,7 +225,7 @@
 		AF0000000000000000000010 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ECA_BASE_URL = "https://eca-homecare-24ce7dd6a7a4.herokuapp.com";
+				ECA_BASE_URL = "https://somoseca.com";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;

@@ -26,13 +26,13 @@ Se "Eça Home Care" já existir na loja, use `Eça Home Care: Plantões`.
 
 ## URLs
 
-Sem domínio ainda: o endereço do Heroku serve, e continua valendo depois que o domínio vier.
+Domínio próprio desde 19/12/2026: somoseca.com (com SSL, servindo o mesmo app do Heroku).
 
 | Campo | Valor |
 |---|---|
-| Privacy Policy URL | `https://eca-homecare-24ce7dd6a7a4.herokuapp.com/privacidade` |
-| Support URL | `https://eca-homecare-24ce7dd6a7a4.herokuapp.com/suporte` |
-| Marketing URL | Deixe vazio por enquanto. |
+| Privacy Policy URL | `https://somoseca.com/privacidade` |
+| Support URL | `https://somoseca.com/suporte` |
+| Marketing URL | `https://somoseca.com` (opcional; hoje abre a tela de entrada) |
 
 ## Texto promocional
 
