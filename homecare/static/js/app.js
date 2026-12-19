@@ -60,7 +60,7 @@
       h("div", { class: "hc-setting" },
         h("span", { class: "hc-setting-ic" }, icon("location")),
         h("div", {}, h("strong", {}, "Localização"),
-          st.share_location ? h("p", { class: "hc-live" }, st.fresh ? "Ligada" : "Ligada, buscando sinal") : h("p", { class: "hc-small hc-muted" }, "Desligada")),
+          st.share_location ? h("p", { class: "hc-live" }, st.fresh ? "Ligada" : "Buscando sinal") : h("p", { class: "hc-small hc-muted" }, "Só com o app aberto")),
         st.share_location
           ? btn("Desligar", (e) => act(e.target, async () => { stopWatch(); draw(await del("/api/v1/my/location")); }, "Localização desligada"), "hc-ghost hc-sm")
           : btn("Ligar", (e) => act(e.target, async () => {
@@ -69,7 +69,7 @@
               const r = await post("/api/v1/my/location", pos);
               lastSent = { ...pos, at: Date.now() }; startWatch(); draw(r);
             }, "Localização ligada"), "hc-sm")),
-      h("p", { class: "hc-small hc-muted" }, "Para receber plantões perto de você. Só com o app aberto, some em 2 h."));
+      );
     draw(d);
     return box;
   }
@@ -212,7 +212,6 @@
         row("help", "Suporte", "/suporte"),
         row("shield", "Privacidade", "/privacidade"),
         row("doc", "Termos de uso", "/termos")),
-      h("p", { class: "hc-small hc-muted" }, "Mudar dados ou Pix: fale com a coordenação."),
       h("form", { method: "post", action: "/logout" }, h("button", { class: "hc-btn hc-ghost hc-block", type: "submit" }, icon("logout"), "Sair")));
   }
 
