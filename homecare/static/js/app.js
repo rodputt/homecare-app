@@ -180,6 +180,8 @@
       btn("Voltar para hoje", () => { location.hash = "#/hoje"; render(); }, "hc-ghost hc-block")));
   }
 
+  // Agenda como a do Google Agenda: a semana numa faixa de cima (bolinha nos dias com plantão) e, embaixo,
+  // cada dia com plantão: a data grande à esquerda e um bloco colorido por plantão. Dia sem plantão não aparece.
   async function agenda() {
     const from = HC.localDate(new Date());
     const to = HC.localDate(new Date(Date.now() + 6 * 86400000));
@@ -187,17 +189,30 @@
     const all = Object.values(d.days).flat();
     const hours = Math.round(all.reduce((a, s) => a + (new Date(s.ends_at) - new Date(s.starts_at)), 0) / 36e5);
     const days = [...Array(7)].map((_, i) => HC.localDate(new Date(Date.now() + i * 86400000)));
-    const wd = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", timeZone: "America/Sao_Paulo" });
+    const at = (day, opts) => new Intl.DateTimeFormat("pt-BR", { ...opts, timeZone: "UTC" }).format(new Date(day + "T12:00:00Z")).replace(".", "");
+    const strip = h("ol", { class: "hc-weekstrip" }, days.map((day, i) => {
+      const n = (d.days[day] || []).length;
+      return h("li", {}, h("a", { href: `#dia-${day}`, class: i === 0 ? "is-today" : "", "aria-label": `${at(day, { weekday: "long", day: "numeric" })}: ${n ? n + (n === 1 ? " plantão" : " plantões") : "folga"}`,
+        onclick: (e) => { e.preventDefault(); document.getElementById(`dia-${day}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); } },
+        h("span", { class: "hc-ws-wd" }, at(day, { weekday: "short" }).slice(0, 3)),
+        h("span", { class: "hc-ws-n" }, at(day, { day: "numeric" })),
+        h("span", { class: n ? "hc-ws-dot" : "hc-ws-dot is-empty" })));
+    }));
+    const block = (s) => {
+      const offer = s.status === "offered";
+      return h("a", { class: `hc-event${offer ? " is-offer" : ""}${s.status === "in_progress" ? " is-now" : ""}`, href: offer ? "#/convites" : "#/hoje" },
+        h("strong", {}, s.patient_name),
+        h("span", { class: "hc-event-time" }, icon(offer ? "timer" : "clock"), `${time(s.starts_at)}–${time(s.ends_at)}`, offer ? " · convite" : ""));
+    };
+    const busy = days.filter((day) => (d.days[day] || []).length);
     clear(view, h("h1", {}, "Sua semana"),
       h("div", { class: "hc-metas hc-metas-row" }, meta("calendar", `${all.length} ${all.length === 1 ? "plantão" : "plantões"}`), meta("clock", `${hours} h`)),
-      h("ul", { class: "hc-agenda" }, days.map((day) => {
-        const list = d.days[day] || [];
-        const label = wd.format(new Date(day + "T12:00:00Z")).replace(".", "");
-        if (!list.length) return h("li", {}, h("span", { class: "hc-day" }, label), h("span", { class: "hc-muted" }, "—"), h("span", { class: "hc-off" }, "folga"));
-        return list.map((s) => h("li", {}, h("span", { class: "hc-day" }, label),
-          h("span", {}, s.patient_name, s.status === "offered" ? h("span", {}, " ", chip(s.status)) : ""),
-          h("span", { class: "hc-when" }, `${time(s.starts_at)}–${time(s.ends_at)}`)));
-      })));
+      strip,
+      busy.length ? h("ol", { class: "hc-schedule" }, busy.map((day) =>
+        h("li", { id: `dia-${day}`, class: day === days[0] ? "is-today" : "" },
+          h("div", { class: "hc-sched-date" }, h("span", {}, at(day, { weekday: "short" }).slice(0, 3)), h("strong", {}, at(day, { day: "numeric" }))),
+          h("div", { class: "hc-sched-events" }, d.days[day].map(block))))) :
+        h("section", { class: "hc-card hc-quiet" }, meta("calendar", "Semana livre")));
   }
 
   async function profile() {

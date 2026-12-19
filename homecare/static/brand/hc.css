@@ -578,3 +578,40 @@ h3.hc-meta > .hc-ic { margin-top: 0; color: var(--hc-text); }
 .hc-agenda li:has(> .hc-iconbtn) > .hc-day { grid-column: 1 / -1; }
 .hc .hc-agenda li > button.hc-iconbtn { cursor: pointer; padding: 0; }
 .hc .hc-agenda li > button.hc-iconbtn > .hc-ic { width: 18px; height: 18px; color: var(--hc-muted); }
+
+/* ---------- Agenda da semana, no jeito do Google Agenda ----------
+   Faixa da semana em cima (hoje num círculo azul, bolinha nos dias com plantão) e, embaixo, a data grande à
+   esquerda e um bloco azul por plantão. Convite é o mesmo bloco vazado, com contorno tracejado. */
+.hc-weekstrip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.hc .hc-weekstrip a { display: grid; justify-items: center; gap: 4px; padding: 8px 0 10px; color: var(--hc-text); text-decoration: none; border-radius: 16px; }
+.hc .hc-weekstrip a:hover { background: var(--hc-mist); }
+.hc-ws-wd { font-size: var(--hc-step--2); color: var(--hc-muted); text-transform: capitalize; }
+.hc-ws-n { display: grid; place-items: center; width: 36px; height: 36px; font-size: var(--hc-step-1); font-weight: 500; border-radius: 50%; }
+.is-today > .hc-ws-n { color: var(--hc-surface); background: var(--hc-accent); font-weight: 600; }
+.is-today > .hc-ws-wd { color: var(--hc-accent); font-weight: 600; }
+.hc-ws-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hc-accent); }
+.hc-ws-dot.is-empty { background: transparent; }
+.hc-schedule { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hc-space-4); }
+.hc-schedule > li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: var(--hc-space-3); align-items: start; scroll-margin-top: 16px; }
+.hc-sched-date { display: grid; justify-items: center; padding-top: 4px; }
+.hc-sched-date > span { font-size: var(--hc-step--2); color: var(--hc-muted); text-transform: capitalize; }
+.hc-sched-date > strong { font-size: var(--hc-step-2); font-weight: 500; line-height: 1.2; }
+.is-today > .hc-sched-date > span, .is-today > .hc-sched-date > strong { color: var(--hc-accent); }
+.hc-sched-events { display: grid; gap: 8px; }
+.hc .hc-event { display: grid; gap: 2px; padding: 12px 14px 12px 18px; color: var(--hc-text); text-decoration: none; background: var(--hc-accent-soft); border: var(--hc-hair) solid transparent; border-radius: 14px; box-shadow: inset 4px 0 0 var(--hc-accent); }
+.hc .hc-event .hc-event-time { color: var(--hc-muted); }
+.hc .hc-event .hc-event-time > .hc-ic { color: var(--hc-accent); }
+.hc .hc-event strong { font-weight: 600; overflow-wrap: anywhere; }
+.hc-event-time { display: flex; align-items: center; gap: 6px; font-size: var(--hc-step--1); }
+.hc-event-time > .hc-ic { width: 16px; height: 16px; }
+.hc .hc-event.is-offer { background: var(--hc-surface); border: var(--hc-hair) dashed var(--hc-accent); box-shadow: none; }
+.hc .hc-event.is-now { color: var(--hc-surface); background: var(--hc-accent); box-shadow: none; }
+.hc .hc-event.is-now .hc-event-time, .hc .hc-event.is-now .hc-event-time > .hc-ic { color: var(--hc-surface); }
+/* Na limpeza o bloco é amarelo com texto preto. */
+.hc-line-cleaning .is-today > .hc-ws-n { color: var(--hc-text); background: var(--hc-cleaning); }
+.hc-line-cleaning .hc-ws-dot { background: var(--hc-cleaning-ink); }
+body.hc-line-cleaning .hc-event { background: var(--hc-cleaning-soft); box-shadow: inset 4px 0 0 var(--hc-cleaning); }
+body.hc-line-cleaning .hc-event.is-offer { background: var(--hc-surface); border-color: var(--hc-cleaning-ink); box-shadow: none; }
+body.hc-line-cleaning .hc-event.is-now { color: var(--hc-text); background: var(--hc-cleaning); }
+body.hc-line-cleaning .hc-event.is-now .hc-event-time, body.hc-line-cleaning .hc-event.is-now .hc-event-time > .hc-ic { color: var(--hc-text); }
+.hc-line-cleaning .hc-ws-dot.is-empty { background: transparent; }
