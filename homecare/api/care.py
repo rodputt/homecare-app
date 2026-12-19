@@ -11,6 +11,7 @@ from .. import care
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, to_json
 from ..shifts import get_shift
+from ..lines import cats_for, staff_line, view_line
 from . import api
 from .schedule import SHIFT_SELECT
 
@@ -193,11 +194,11 @@ def list_incidents():
     me_ = current()
     sql = ("SELECT i.*, u.name AS reported_by_name, p.name AS patient_name, sh.starts_at FROM incidents i "
            "JOIN shifts sh ON sh.id = i.shift_id JOIN patients p ON p.id = sh.patient_id "
-           "JOIN users u ON u.id = i.reported_by WHERE sh.agency_id = %s")
+           "JOIN users u ON u.id = i.reported_by WHERE sh.agency_id = %s AND sh.required_category = ANY(%s)")
     if request.args.get("open") == "1":
         sql += " AND i.resolved_at IS NULL"
     with get_db().connection() as conn, conn.cursor() as cur:
-        cur.execute(sql + " ORDER BY i.created_at DESC LIMIT 200", (me_["agency_id"],))
+        cur.execute(sql + " ORDER BY i.created_at DESC LIMIT 200", (me_["agency_id"], cats_for(view_line())))
         return jsonify(to_json(cur.fetchall()))
 
 
@@ -207,7 +208,8 @@ def resolve_incident(iid: int):
     me_ = current()
     with get_db().connection() as conn, conn.cursor() as cur:
         cur.execute("UPDATE incidents i SET resolved_at = now() FROM shifts sh WHERE i.id = %s AND sh.id = i.shift_id "
-                    "AND sh.agency_id = %s AND i.resolved_at IS NULL RETURNING i.*", (iid, me_["agency_id"]))
+                    "AND sh.agency_id = %s AND sh.required_category = ANY(%s) AND i.resolved_at IS NULL RETURNING i.*",
+                    (iid, me_["agency_id"], cats_for(staff_line())))
         row = cur.fetchone()
     if row is None:
         raise ApiError(404, "ocorrência aberta não encontrada")

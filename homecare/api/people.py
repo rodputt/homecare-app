@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 import psycopg
-from flask import jsonify, request
+from flask import jsonify
 
 from heroku_app import get_db
 
@@ -12,6 +12,7 @@ from .. import geo
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
+from ..lines import cats_for, guard_category, guard_line, line_of_category, staff_line, view_line
 from ..scheduling import LINES, fmt_hhmm
 from . import api
 
@@ -30,8 +31,10 @@ def me():
 @require_role("admin")
 def list_staff():
     rows = get_db().query(
-        "SELECT id, role, name, email, phone, status, created_at FROM users "
-        "WHERE agency_id = %s AND role IN ('admin', 'coordinator') ORDER BY name", (current()["agency_id"],))
+        "SELECT id, role, name, email, phone, status, service_line, created_at FROM users "
+        "WHERE agency_id = %s AND role IN ('admin', 'coordinator') "
+        "AND (%s::text IS NULL OR service_line IS NULL OR service_line = %s) ORDER BY name",
+        (current()["agency_id"], staff_line(), staff_line()))
     return jsonify(to_json(rows))
 
 
@@ -44,13 +47,16 @@ def create_staff():
     f.email("email", required=True)
     f.phone("phone")
     f.choice("role", ("admin", "coordinator"), required=True)
+    f.choice("service_line", LINES)  # central de cuidado ou de limpeza; vazio = as duas
     f.check()
     me_ = current()
+    # Quem é de uma central só cadastra gente da própria central.
+    line = staff_line() or f.out.get("service_line")
     with get_db().connection() as conn, conn.cursor() as cur:
         try:
-            cur.execute("INSERT INTO users (agency_id, role, name, email, phone) VALUES (%s, %s, %s, %s, %s) "
-                        "RETURNING id, role, name, email, phone, status",
-                        (me_["agency_id"], f.out["role"], f.out["name"], f.out["email"], f.out.get("phone")))
+            cur.execute("INSERT INTO users (agency_id, role, name, email, phone, service_line) "
+                        "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id, role, name, email, phone, status, service_line",
+                        (me_["agency_id"], f.out["role"], f.out["name"], f.out["email"], f.out.get("phone"), line))
         except psycopg.errors.UniqueViolation:
             raise ApiError(409, "já existe uma conta com esse e-mail ou telefone") from None
         user = cur.fetchone()
@@ -102,6 +108,7 @@ def _get_caregiver(cur: Any, agency_id: int, cid: int) -> dict:
     row = cur.fetchone()
     if row is None:
         raise not_found("cuidador")
+    guard_category(row["category"], "profissional")
     cur.execute("SELECT weekday, start_minute, end_minute FROM caregiver_availability WHERE caregiver_id = %s "
                 "ORDER BY weekday, start_minute", (cid,))
     row["availability"] = [{"weekday": r["weekday"], "start": fmt_hhmm(r["start_minute"]),
@@ -112,7 +119,8 @@ def _get_caregiver(cur: Any, agency_id: int, cid: int) -> dict:
 @api.get("/caregivers")
 @require_role(*STAFF)
 def list_caregivers():
-    rows = get_db().query(CAREGIVER_SELECT + "WHERE c.agency_id = %s ORDER BY u.name", (current()["agency_id"],))
+    rows = get_db().query(CAREGIVER_SELECT + "WHERE c.agency_id = %s AND c.category = ANY(%s) ORDER BY u.name",
+                          (current()["agency_id"], cats_for(view_line())))
     return jsonify(to_json(rows))
 
 
@@ -124,6 +132,8 @@ def create_caregiver():
     f.phone("phone", required=True)
     f.email("email")
     _caregiver_fields(f, creating=True)
+    if staff_line() and f.out.get("category") and line_of_category(f.out["category"]) != staff_line():
+        f.errors["category"] = "esta central só cadastra " + ("diaristas" if staff_line() == "cleaning" else "cuidado e enfermagem")
     if f.out.get("category") in ("tecnico_enfermagem", "enfermeiro") and not f.out.get("coren"):
         f.errors["coren"] = "obrigatório para técnico de enfermagem e enfermeiro"
     f.check()
@@ -164,6 +174,8 @@ def update_caregiver(cid: int):
     f.phone("phone")
     f.email("email")
     _caregiver_fields(f, creating=False)
+    if staff_line() and f.out.get("category") and line_of_category(f.out["category"]) != staff_line():
+        f.errors["category"] = "só o dono muda um profissional de central"
     f.check()
     warning = geo.apply_address(f.out)
     me_ = current()
@@ -278,6 +290,7 @@ def _get_patient(cur: Any, agency_id: int, pid: int) -> dict:
     row = cur.fetchone()
     if row is None:
         raise not_found("idoso")
+    guard_line(row["service_line"], "cliente")
     cur.execute("SELECT id, name, phone, relation, is_responsible, receives_daily_summary, consent_at, "
                 "cpf_cnpj, email, is_payer FROM patient_contacts WHERE patient_id = %s "
                 "ORDER BY is_payer DESC, is_responsible DESC, id", (pid,))
@@ -289,9 +302,7 @@ def _get_patient(cur: Any, agency_id: int, pid: int) -> dict:
 @require_role(*STAFF)
 def list_patients():
     """?line=care|cleaning filtra pela linha de serviço."""
-    line = request.args.get("line")
-    if line and line not in LINES:
-        raise ApiError(422, "line deve ser care ou cleaning")
+    line = view_line()
     rows = get_db().query("SELECT * FROM patients WHERE agency_id = %s AND (%s::text IS NULL OR service_line = %s) "
                           "ORDER BY status, name", (current()["agency_id"], line, line))
     return jsonify(to_json(rows))
@@ -302,6 +313,8 @@ def list_patients():
 def create_patient():
     f = Fields(body())
     _patient_fields(f, creating=True)
+    if staff_line():  # a central só cadastra clientes do próprio serviço
+        f.out["service_line"] = staff_line()
     f.check()
     warning = geo.apply_address(f.out)
     me_ = current()
@@ -328,6 +341,8 @@ def get_patient(pid: int):
 def update_patient(pid: int):
     f = Fields(body())
     _patient_fields(f, creating=False)
+    if staff_line() and f.out.get("service_line", staff_line()) != staff_line():
+        f.errors["service_line"] = "só o dono muda um cliente de central"
     f.check()
     if not f.out:
         raise ApiError(422, "nada para alterar")

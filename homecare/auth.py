@@ -33,7 +33,7 @@ def load_user() -> dict | None:
     user = None
     if uid:
         rows = get_db().query(
-            "SELECT id, agency_id, role, name, email, phone, status FROM users WHERE id = %s", (uid,))
+            "SELECT id, agency_id, role, name, email, phone, status, service_line FROM users WHERE id = %s", (uid,))
         if rows and rows[0]["status"] == "active":
             user = rows[0]
         else:

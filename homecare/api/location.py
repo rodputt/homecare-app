@@ -16,6 +16,7 @@ from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
 from ..scheduling import CAN_COVER
 from ..shifts import agency_tz
+from ..lines import cats_for, guard_line
 from . import api
 from .analytics import _team
 
@@ -94,17 +95,19 @@ def nearby(pid: int):
         raise ApiError(422, "categoria inválida")
     now = datetime.now(timezone.utc)
     with get_db().connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, name, address, lat, lng, geo_source FROM patients WHERE id = %s AND agency_id = %s",
-                    (pid, me_["agency_id"]))
+        cur.execute("SELECT id, name, address, lat, lng, geo_source, service_line FROM patients "
+                    "WHERE id = %s AND agency_id = %s", (pid, me_["agency_id"]))
         patient = cur.fetchone()
         if patient is None:
             raise not_found("idoso")
+        guard_line(patient["service_line"], "cliente")
         tz = agency_tz(cur, me_["agency_id"])
         states = {p["id"]: p["state"] for p in _team(cur, me_["agency_id"], now, tz)["people"]}
         cur.execute("SELECT c.user_id AS id, u.name, c.category, c.address, c.lat, c.lng, c.share_location, "
                     "c.last_lat, c.last_lng, c.last_seen_at, c.last_source, c.last_accuracy_m "
                     "FROM caregivers c JOIN users u ON u.id = c.user_id "
-                    "WHERE c.agency_id = %s AND c.active AND u.status <> 'disabled'", (me_["agency_id"],))
+                    "WHERE c.agency_id = %s AND c.active AND u.status <> 'disabled' AND c.category = ANY(%s)",
+                    (me_["agency_id"], cats_for(patient["service_line"])))
         people = cur.fetchall()
     out = []
     plat, plng = patient["lat"], patient["lng"]

@@ -597,3 +597,7 @@ body.hc-line-cleaning {
 .hc-chip.hc-linechip { background: var(--hc-surface); color: var(--hc-text); border-color: var(--hc-line); }
 .hc-chip.hc-linechip::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--hc-accent); }
 .hc-chip.hc-linechip.line-cleaning::before { background: var(--hc-cleaning); box-shadow: 0 0 0 1px var(--hc-cleaning-ink); }
+
+/* Painel de uma central só: o nome da central ao lado de quem entrou. Na limpeza, com a bolinha amarela. */
+.hc-central { color: var(--hc-text); font-weight: 600; }
+.hc-line-cleaning .hc-central::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--hc-cleaning); }

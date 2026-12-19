@@ -10,7 +10,7 @@ from heroku_app import get_db
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, query_day, query_int, to_json
-from ..lines import check_line
+from ..lines import cats_for, check_line, guard_line, view_line
 from ..shifts import (agency_tz, assign, cancel, candidates, generate_shifts, get_shift, local_midnight,
                       record_response, release)
 from . import api
@@ -37,8 +37,10 @@ def schedule():
         end = query_day("to", start + timedelta(days=6))
         if end < start or (end - start).days > MAX_RANGE_DAYS:
             raise ApiError(422, f"intervalo de 0 a {MAX_RANGE_DAYS} dias")
-        sql = SHIFT_SELECT + "WHERE sh.agency_id = %s AND sh.starts_at >= %s AND sh.starts_at < %s"
-        params: list = [me_["agency_id"], local_midnight(start, tz), local_midnight(end + timedelta(days=1), tz)]
+        sql = (SHIFT_SELECT + "WHERE sh.agency_id = %s AND sh.starts_at >= %s AND sh.starts_at < %s "
+               "AND sh.required_category = ANY(%s)")
+        params: list = [me_["agency_id"], local_midnight(start, tz), local_midnight(end + timedelta(days=1), tz),
+                        cats_for(None if me_["role"] == "caregiver" else view_line())]
         caregiver_id = me_["id"] if me_["role"] == "caregiver" else query_int("caregiver_id")
         if caregiver_id is not None:
             sql += " AND sh.caregiver_id = %s"
@@ -71,8 +73,8 @@ def gaps():
         tz = agency_tz(cur, me_["agency_id"])
         now = datetime.now(tz)
         cur.execute(SHIFT_SELECT + "WHERE sh.agency_id = %s AND sh.status IN ('open', 'offered') "
-                    "AND sh.starts_at > %s AND sh.starts_at < %s ORDER BY sh.starts_at",
-                    (me_["agency_id"], now, now + timedelta(days=days)))
+                    "AND sh.starts_at > %s AND sh.starts_at < %s AND sh.required_category = ANY(%s) "
+                    "ORDER BY sh.starts_at", (me_["agency_id"], now, now + timedelta(days=days), cats_for(view_line())))
         rows = cur.fetchall()
     for r in rows:
         hours = (r["starts_at"] - now).total_seconds() / 3600
@@ -219,6 +221,7 @@ def create_extra_shift():
         patient = cur.fetchone()
         if patient is None:
             raise ApiError(404, "idoso ativo não encontrado")
+        guard_line(patient["service_line"], "cliente")
         check_line(patient, [f.out["category"]])
         cur.execute("INSERT INTO shifts (agency_id, patient_id, starts_at, ends_at, required_category) "
                     "VALUES (%s, %s, %s, %s, %s) RETURNING id",

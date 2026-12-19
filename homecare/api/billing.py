@@ -12,6 +12,7 @@ from .. import asaas, billing
 from ..audit import audit
 from ..auth import current, require_role
 from ..http import ApiError, Fields, body, to_json
+from ..lines import staff_line, view_line
 from . import api
 
 
@@ -71,7 +72,7 @@ def billing_webhook():
 def billing_preview():
     start, end = _range()
     with get_db().connection() as conn, conn.cursor() as cur:
-        return jsonify(to_json(billing.preview(cur, current()["agency_id"], start, end)))
+        return jsonify(to_json(billing.preview(cur, current()["agency_id"], start, end, view_line())))
 
 
 def _period_fields() -> Fields:
@@ -98,7 +99,7 @@ def create_invoices():
     created, skipped = [], []
     with get_db().connection() as conn, conn.cursor() as cur:
         if ids is None:
-            rows = billing.preview(cur, me_["agency_id"], f.out["starts_on"], f.out["ends_on"])
+            rows = billing.preview(cur, me_["agency_id"], f.out["starts_on"], f.out["ends_on"], staff_line())
             ids = [r["patient_id"] for r in rows if not r["invoice"] and r["shifts"]]
         for pid in ids:
             try:
@@ -113,10 +114,11 @@ def create_invoices():
 @api.get("/invoices")
 @require_role("admin")
 def list_invoices():
-    sql = ("SELECT i.*, p.name AS patient_name, c.name AS payer_name FROM invoices i "
+    sql = ("SELECT i.*, p.name AS patient_name, p.service_line, c.name AS payer_name FROM invoices i "
            "JOIN patients p ON p.id = i.patient_id LEFT JOIN patient_contacts c ON c.id = i.payer_contact_id "
-           "WHERE i.agency_id = %s")
-    params: list = [current()["agency_id"]]
+           "WHERE i.agency_id = %s AND (%s::text IS NULL OR p.service_line = %s)")
+    line = view_line()
+    params: list = [current()["agency_id"], line, line]
     if request.args.get("status"):
         sql += " AND i.status = %s"
         params.append(request.args["status"])

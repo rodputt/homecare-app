@@ -12,9 +12,16 @@ from psycopg.types.json import Jsonb
 from ..accounts import create_invite
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, normalize_phone, query_int, to_json
+from ..lines import guard_category, staff_line
 from . import api
 
 REDACT = {"login_code"}  # o código de acesso nunca aparece no painel
+
+
+def _owner_only() -> None:
+    """O registro do WhatsApp mistura as duas centrais: só quem vê as duas (o dono) abre."""
+    if staff_line():
+        raise ApiError(403, "o registro do WhatsApp fica com o dono da empresa")
 
 
 @api.post("/users/<int:uid>/invite")
@@ -29,6 +36,11 @@ def invite_user(uid: int):
             raise ApiError(404, "pessoa não encontrada")
         if user["role"] in STAFF and me_["role"] != "admin":
             raise ApiError(403, "só o admin convida a equipe")
+        if user["role"] == "caregiver":
+            cur.execute("SELECT category FROM caregivers WHERE user_id = %s", (uid,))
+            guard_category(cur.fetchone()["category"], "pessoa")
+        elif user["role"] in STAFF and staff_line() and user["service_line"] not in (None, staff_line()):
+            raise ApiError(404, "pessoa não encontrada")
         out = create_invite(cur, user, me_)
     from ..whatsapp import configured
     if configured():
@@ -55,6 +67,7 @@ def wa_status():
 @require_role("admin")
 def wa_outbox():
     """Mensagens enviadas (ou simuladas). Filtros: phone, user_id, shift_id, limit (até 200)."""
+    _owner_only()
     me_ = current()
     sql = ("SELECT o.id, o.phone, o.user_id, u.name AS user_name, o.kind, o.params, o.status, o.delivery, "
            "o.last_error, o.attempts, o.shift_id, o.created_at, o.sent_at FROM wa_outbox o "
@@ -98,6 +111,7 @@ def _preview(row: dict) -> str:
 @require_role("admin")
 def wa_inbox():
     """Mensagens recebidas; ?status=review mostra as que o bot não conseguiu processar."""
+    _owner_only()
     me_ = current()
     status = request.args.get("status")
     sql = ("SELECT i.id, i.phone, u.name AS user_name, i.message, i.status, i.attempts, i.received_at FROM wa_inbox i "
@@ -116,6 +130,7 @@ def wa_inbox():
 def wa_simulate():
     """Simulador (só sem WhatsApp configurado): finge que `phone` mandou uma mensagem ao bot, processa na
     hora e devolve as respostas. {"phone", "text"} ou {"phone", "button"} ou {"phone", "lat", "lng"}."""
+    _owner_only()
     from ..bot import process_inbox
     from ..whatsapp import SimulatedTransport, configured, dispatch_outbox
     if configured():
