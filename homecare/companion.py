@@ -30,7 +30,7 @@ PURPOSES: dict[str, tuple[str, str]] = {
 PURPOSE_TASK = {"conversa": "conversa e companhia", "consulta": "levar à consulta", "mercado": "ir ao mercado",
                 "passeio": "passeio", "celular": "ajuda com celular", "casa": "ajuda leve em casa"}
 
-DEFAULT_HOURLY_CENTS = 4000          # R$ 40/h para a família (sugestão; a coordenação muda por idoso)
+DEFAULT_HOURLY_CENTS = 6500          # R$ 65/h para a família (Rodrigo, 20/12/2026; a coordenação muda por idoso)
 DURATIONS = (60, 120, 180, 240)      # 1h a 4h
 MIN_NOTICE = timedelta(hours=12)     # pedido com pelo menos 12h de antecedência
 MAX_AHEAD = timedelta(days=30)

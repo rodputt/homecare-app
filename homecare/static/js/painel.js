@@ -431,7 +431,7 @@
       cleaning ? null : field("Nível de cuidado", h("input", { name: "care_level", value: p.care_level || "" })),
       field("Situação", h("select", { name: "status" }, ["active", "paused", "discharged"].map((s) => h("option", { value: s, selected: s === p.status }, { active: "Ativo", paused: "Pausado", discharged: "Alta" }[s])))),
       IS_ADMIN && !cleaning ? field("Valor por hora cobrado da família (R$)", h("input", { name: "billing_hourly_cents", "data-type": "money", inputmode: "decimal", placeholder: "ex.: 45,00", value: reais(p.billing_hourly_cents) })) : null,
-      IS_ADMIN && !cleaning ? field("Valor por hora de companhia (R$; vazio = R$ 40,00)", h("input", { name: "billing_companion_cents", "data-type": "money", inputmode: "decimal", placeholder: "40,00", value: reais(p.billing_companion_cents) })) : null,
+      IS_ADMIN && !cleaning ? field("Valor por hora de companhia (R$; vazio = R$ 65,00)", h("input", { name: "billing_companion_cents", "data-type": "money", inputmode: "decimal", placeholder: "65,00", value: reais(p.billing_companion_cents) })) : null,
       IS_ADMIN && cleaning ? field("Valor por visita cobrado do cliente (R$)", h("input", { name: "billing_visit_cents", "data-type": "money", inputmode: "decimal", placeholder: "ex.: 150,00", value: reais(p.billing_visit_cents) })) : null,
       h("label", { class: "hc-field hc-full" }, h("span", {}, cleaning ? "Observações da casa (acesso, materiais, animais)" : "Observações de cuidado"), h("textarea", { name: "notes" }, p.notes || "")),
       h("button", { class: "hc-btn", type: "submit" }, "Salvar"));

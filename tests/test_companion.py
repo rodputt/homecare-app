@@ -32,7 +32,7 @@ def test_price_mixes_care_and_companion_hours():
     shifts = [{"minutes": 240, "purpose": None}, {"minutes": 120, "purpose": "consulta"}]
     pr = price({"billing_hourly_cents": 3000, "billing_companion_cents": 4500}, shifts)
     assert pr["amount_cents"] == 4 * 3000 + 2 * 4500
-    assert price({"billing_hourly_cents": 3000}, shifts[1:])["amount_cents"] == 2 * 4000  # valor padrão
+    assert price({"billing_hourly_cents": 3000}, shifts[1:])["amount_cents"] == 2 * 6500  # valor padrão
 
 
 # ------------------------------------------------------------------------------------------ API
@@ -66,7 +66,7 @@ def test_family_requests_and_closest_companion_is_invited(api, db):
     msg = outbox(db, kind="offer")[-1]
     assert "companhia: levar à consulta" in msg["params"]["category"]
     lst = api.get("/family/companion").json
-    assert lst["patients"][0]["hourly_cents"] == 4000 and lst["patients"][0]["upcoming"][0]["id"] == v["id"]
+    assert lst["patients"][0]["hourly_cents"] == 6500 and lst["patients"][0]["upcoming"][0]["id"] == v["id"]
     assert {p["value"] for p in lst["purposes"]} >= {"conversa", "consulta", "mercado"}
 
 
