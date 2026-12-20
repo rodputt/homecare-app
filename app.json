@@ -96,10 +96,6 @@
       "description": "Token do webhook do Asaas (header asaas-access-token).",
       "generator": "secret"
     },
-    "DEMO_CODE": {
-      "description": "Código (12 ou mais letras e números, diferente do REVIEW_CODE) que mostra as contas de teste dentro do app, em 'Entrada para a revisão da loja'. Vazio desliga.",
-      "required": false
-    },
     "DEMO_MODE": {
       "description": "1 mostra as contas de teste (@homecare.test) na tela de entrada. Desligue com dados reais.",
       "value": "0"

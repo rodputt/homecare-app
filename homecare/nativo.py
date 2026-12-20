@@ -120,29 +120,6 @@ def _code(text: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
 
 
-# ---- contas de teste dentro do app, só para quem tem o DEMO_CODE
-
-DEMO_COOKIE = "eca_demo"
-
-
-def demo_code() -> str:
-    """O DEMO_CODE normalizado, ou vazio se faltar, for curto (abre até a conta de admin de teste) ou for
-    igual ao REVIEW_CODE: o revisor da loja nunca pode ver a lista."""
-    code = _code(os.getenv("DEMO_CODE", ""))
-    return code if len(code) >= 12 and code != _code(os.getenv("REVIEW_CODE", "")) else ""
-
-
-def _demo_pass(code: str) -> str:
-    return hmac.new(str(current_app.secret_key).encode(), f"demo:{code}".encode(), "sha256").hexdigest()
-
-
-def demo_unlocked() -> bool:
-    """Este aparelho já digitou o DEMO_CODE. Fica num cookie próprio, e não na sessão, para continuar valendo
-    ao sair e trocar de conta. Trocar ou apagar o DEMO_CODE cancela na hora."""
-    code = demo_code()
-    return bool(code) and hmac.compare_digest(request.cookies.get(DEMO_COOKIE, "").encode(), _demo_pass(code).encode())
-
-
 @bp.post("/app/revisao")
 def review_sign_in():
     """A Apple e o Google precisam entrar sem WhatsApp. Um código (REVIEW_CODE, só nas notas da revisão)
@@ -150,12 +127,6 @@ def review_sign_in():
     csrf_guard()
     expected = _code(os.getenv("REVIEW_CODE", ""))
     given = _code(str(body().get("code", "")))
-    demo = demo_code()
-    if demo and hmac.compare_digest(given.encode(), demo.encode()):
-        res = jsonify({"next": "/entrar"})
-        res.set_cookie(DEMO_COOKIE, _demo_pass(demo), max_age=30 * 86400, httponly=True, samesite="Lax",
-                       secure=request.is_secure)
-        return res
     if len(expected) < 8 or not hmac.compare_digest(given.encode(), expected.encode()):
         raise ApiError(403, "Código de revisão inválido.")
     rows = get_db().query("SELECT id, agency_id, role, name, email, phone, status FROM users "

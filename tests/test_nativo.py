@@ -105,3 +105,16 @@ def test_family_deletes_own_account(app, api, db, team, agency):
 def test_store_pages_in_app_mode(app, db, path):
     html = app.test_client().get(path, headers=APP_UA).get_data(as_text=True)
     assert "hc-nativo" in html and "hc-doc-logo" not in html
+
+
+@pytest.mark.parametrize("agent,shown", [
+    ("EcaApp-iOS/1.0.0", False), ("EcaApp-Android/1.0.0", False), ("EcaApp-iOS/1.0", False), ("EcaApp-iOS/x", False),
+    ("EcaApp-iOS/1.0.1", True), ("EcaApp-Android/1.0.1", True), ("EcaApp-iOS/1.1", True), ("EcaApp-iOS/1.0.10", True),
+])
+def test_demo_accounts_in_the_app_only_from_1_0_1(app, db, monkeypatch, agent, shown):
+    c = app.test_client()
+    page = lambda: c.get("/entrar", headers={"User-Agent": f"Mozilla/5.0 Mobile {agent}"}).get_data(as_text=True)  # noqa: E731
+    monkeypatch.setenv("DEMO_MODE", "0")
+    assert "demo-box" not in page() and "review-form" in page()
+    monkeypatch.setenv("DEMO_MODE", "1")
+    assert ("demo-box" in page()) is shown and "review-form" in page()

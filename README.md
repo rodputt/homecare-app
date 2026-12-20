@@ -124,8 +124,8 @@ Sem etapa de build: páginas Flask (`homecare/templates`) com JavaScript puro (`
 Identidade visual provisória em `homecare/static/brand/` (skill visual-identity; regras em
 `.claude/skills/homecare-identity/SKILL.md`).
 
-- `/entrar`: Google (equipe) ou código de 6 dígitos por WhatsApp/e-mail; com `DEMO_MODE=1`, contas de teste com um clique.
-  No app, elas só aparecem depois de digitar o `DEMO_CODE` em "Entrada para a revisão da loja" (vale 30 dias no aparelho).
+- `/entrar`: Google (equipe) ou código de 6 dígitos por WhatsApp/e-mail; com `DEMO_MODE=1`, contas de teste com um clique
+  (no navegador e no app 1.0.1 ou mais novo).
 - `/painel`: início (buracos, ocorrências, a aprovar), agenda semanal com detalhe do plantão (candidatos, convocar,
   confirmar, liberar, registro), idosos com plano semanal, cuidadores com disponibilidade, Pix e convite,
   pagamentos (aprovar, período, CSV, pagar), WhatsApp (simulador e mensagens) e equipe.

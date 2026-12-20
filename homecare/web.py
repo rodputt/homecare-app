@@ -6,6 +6,7 @@ As páginas são cascas leves; os dados vêm da API (/api/v1) por JavaScript. Co
 from __future__ import annotations
 
 import os
+import re
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request
 
@@ -14,7 +15,7 @@ from heroku_app import get_db
 from .auth import STAFF, load_user, start_session
 from .http import ApiError, csrf_guard
 from .lines import line_of_category
-from .nativo import demo_unlocked, is_app
+from .nativo import is_app
 
 bp = Blueprint("web", __name__)
 DEMO_DOMAIN = "@homecare.test"
@@ -26,6 +27,21 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' https://fonts.go
 
 def demo_mode() -> bool:
     return os.getenv("DEMO_MODE") == "1" or bool(current_app.config.get("DEMO_MODE"))
+
+
+# As contas de teste aparecem no app só desta versão em diante: a 1.0.0 está na revisão da Apple.
+DEMO_APP_SINCE = (1, 0, 1)
+APP_VERSION = re.compile(r"\bEcaApp-(?:iOS|Android)/(\d+)\.(\d+)(?:\.(\d+))?")
+
+
+def shows_demo() -> bool:
+    """A lista de um toque na tela de entrada: com DEMO_MODE, no navegador e no app 1.0.1 ou mais novo."""
+    if not demo_mode():
+        return False
+    if not is_app():
+        return True
+    m = APP_VERSION.search(request.headers.get("User-Agent", ""))
+    return bool(m) and tuple(int(n or 0) for n in m.groups()) >= DEMO_APP_SINCE
 
 
 @bp.after_app_request
@@ -57,7 +73,7 @@ def login_page():
     if user and not request.args.get("login"):
         return redirect(home_for(user))
     google = current_app.extensions["google_login"].configured()
-    return render_template("entrar.html", google=google, demo=demo_unlocked() or (demo_mode() and not is_app()), error=request.args.get("login"),
+    return render_template("entrar.html", google=google, demo=shows_demo(), error=request.args.get("login"),
                            excluida=request.args.get("excluida") == "1")
 
 
@@ -108,7 +124,7 @@ def family_line(user_id: int) -> str:
 
 @bp.get("/entrar/demo")
 def demo_accounts():
-    if not (demo_mode() or demo_unlocked()):
+    if not demo_mode():
         abort(404)
     rows = get_db().query("SELECT id, role, name, email FROM users WHERE email LIKE %s AND status = 'active' "
                           "ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'coordinator' THEN 1 WHEN 'family' THEN 3 ELSE 2 END, name",
@@ -118,7 +134,7 @@ def demo_accounts():
 
 @bp.post("/entrar/demo/<int:uid>")
 def demo_login(uid: int):
-    if not (demo_mode() or demo_unlocked()):
+    if not demo_mode():
         abort(404)
     try:
         csrf_guard()
