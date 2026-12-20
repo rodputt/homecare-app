@@ -55,7 +55,7 @@
   };
 
   // Peças que entram ao aparecer.
-  for (const el of $$(".lp-sec .lp-head, .lp-panel-copy, .lp-laptop, .lp-line, .lp-money, .lp-story > div, .lp-numbers")) el.classList.add("lp-reveal");
+  for (const el of $$(".lp-sec .lp-head, .lp-panel-copy, .lp-laptop, .lp-line, .lp-money, .lp-numbers")) el.classList.add("lp-reveal");
   const seen = (el) => {
     el.classList.add("is-in");
     if (el.classList.contains("lp-numbers") && !calm) $$("dd[data-count]", el).forEach(count);

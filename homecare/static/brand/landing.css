@@ -250,13 +250,6 @@
 .lp-chips li { padding: 12px 18px; border-radius: var(--hc-radius-pill); background: var(--hc-surface); border: 1px solid var(--hc-line); font-size: var(--hc-step--1); }
 .lp-chips .hc-ic { width: 18px; height: 18px; }
 
-/* ---------- História ---------- */
-.lp-story { display: grid; grid-template-columns: auto 1fr; gap: clamp(32px, 6vw, 96px); align-items: center; }
-.lp-story-door { width: clamp(160px, 22vw, 280px); height: auto; }
-.lp-door-frame { fill: none; stroke: var(--hc-text); stroke-width: 6; stroke-linecap: round; }
-.lp-door-light { fill: var(--hc-accent); animation: lp-lamp 4s ease-in-out infinite; transform-origin: 50% 100%; }
-@keyframes lp-lamp { 0%, 100% { opacity: 1; } 50% { opacity: .86; } }
-
 /* ---------- Fechamento ---------- */
 .lp-final {
   text-align: center; padding: clamp(88px, 12vw, 160px) clamp(16px, 4vw, 48px);
@@ -290,14 +283,13 @@
   .lp-flow::before, .lp-flow::after { display: none; }
 }
 @media (max-width: 860px) {
-  .lp-hero, .lp-panel, .lp-split, .lp-duo, .lp-story { grid-template-columns: 1fr; }
+  .lp-hero, .lp-panel, .lp-split, .lp-duo { grid-template-columns: 1fr; }
   .lp-hero-art { height: 560px; }
   .lp-numbers { grid-template-columns: 1fr 1fr; }
   .lp-money { grid-template-columns: 1fr; justify-items: center; gap: 4px; }
   .lp-pipe { width: 2px; height: 48px; margin: 0; }
   .lp-pipe i { width: 100%; height: 34%; background: linear-gradient(180deg, transparent, var(--hc-accent), transparent); animation-name: lp-flowy; }
   .lp-phones { min-height: 520px; }
-  .lp-story-door { width: 140px; }
 }
 @keyframes lp-flowy { from { transform: translateY(-100%); } to { transform: translateY(300%); } }
 @media (max-width: 560px) {
@@ -324,7 +316,7 @@
 @media (prefers-reduced-motion: reduce) {
   .hc { scroll-behavior: auto; }
   .lp-arch-line { animation: none; stroke-dashoffset: 0; }
-  .lp-glow, .lp-door-light, .lp-pipe i, .lp-phone-hero { animation: none; }
+  .lp-glow, .lp-pipe i, .lp-phone-hero { animation: none; }
   .lp-toast { animation: none; opacity: 1; }
   .lp-reveal, .lp-step, .lp-wa-chat li { opacity: 1; transform: none; transition: none; }
   .lp-flow::after { transform: scaleX(1); transition: none; }
