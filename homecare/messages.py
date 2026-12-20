@@ -128,13 +128,17 @@ def notify_staff(cur: Any, agency_id: int, text: str, dedupe_key: str, *, roles:
 
 def offer_params(cur: Any, offer_id: int, tz: ZoneInfo) -> dict:
     cur.execute(
-        "SELECT o.id, o.expires_at, sh.starts_at, sh.ends_at, sh.required_category, p.name, p.address "
+        "SELECT o.id, o.expires_at, sh.starts_at, sh.ends_at, sh.required_category, sh.purpose, p.name, p.address "
         "FROM shift_offers o JOIN shifts sh ON sh.id = o.shift_id JOIN patients p ON p.id = sh.patient_id "
         "WHERE o.id = %s", (offer_id,))
     r = cur.fetchone()
     # Só o bairro/cidade (depois da última vírgula) na convocação; o endereço completo vai no lembrete.
     area = (r["address"] or "").split(",")[-1].strip() or "endereço no app"
-    return {"offer_id": r["id"], "category": CATEGORY_LABEL[r["required_category"]], "patient": r["name"],
+    category = CATEGORY_LABEL[r["required_category"]]
+    if r["purpose"]:  # visita de companhia: "companhia: levar à consulta"
+        from .companion import PURPOSE_TASK
+        category = f"companhia: {PURPOSE_TASK[r['purpose']]}"
+    return {"offer_id": r["id"], "category": category, "patient": r["name"],
             "area": area, "when": when(r["starts_at"], tz), "end": hhmm(r["ends_at"], tz),
             "deadline": when(r["expires_at"], tz) if r["expires_at"] else "o início do plantão"}
 

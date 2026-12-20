@@ -107,6 +107,9 @@
           o.patient_id ? profileLink(o.patient_id, o.patient_name) : null,
           // A função só aparece quando pede enfermagem: "Cuidador(a)" para quem já é cuidador é redundante.
           ["tecnico_enfermagem", "enfermeiro"].includes(o.required_category) ? meta("user", CATEGORY[o.required_category]) : null,
+          // Visita de companhia: o motivo e o recado da família (sem banho, troca ou remédio).
+          o.purpose ? meta("chat", `Companhia · ${PURPOSE[o.purpose] || o.purpose}`) : null,
+          o.family_note ? meta("note", o.family_note) : null,
           meta("timer", `até ${dayTime(o.expires_at)}`)),
         h("div", { class: "hc-pair" },
           btn("Recusar", (e) => act(e.target, () => post(`/api/v1/shifts/${o.id}/response`, { accepted: false }).then(render), "Recusa registrada"), "hc-ghost", "x"),
@@ -244,6 +247,22 @@
         h("section", { class: "hc-card hc-quiet" }, meta("calendar", "Semana livre")));
   }
 
+  // Companhia: visitas curtas pedidas pela família (conversa, consulta, mercado). Só recebe convite quem liga.
+  const PURPOSE = { conversa: "conversa", consulta: "consulta", mercado: "mercado", passeio: "passeio",
+                    celular: "ajuda com celular", casa: "ajuda em casa" };
+  async function companionCard() {
+    const st = await get("/api/v1/my/companion").catch(() => null);
+    if (!st || !st.available) return null;
+    const box = h("label", { class: "hc-card hc-compcard" });
+    const input = h("input", { type: "checkbox" });
+    input.checked = st.does_companion;
+    input.addEventListener("change", () => act(input, () => put("/api/v1/my/companion", { enabled: input.checked }),
+      input.checked ? "Você vai receber convites de companhia" : "Convites de companhia desligados"));
+    box.append(input, h("span", {}, h("strong", {}, "Visitas de companhia"),
+      h("small", { class: "hc-muted" }, "Conversa, consulta, mercado. Sem banho nem remédio.")));
+    return box;
+  }
+
   async function profile() {
     const v = view.dataset;
     profileState = null;
@@ -255,6 +274,7 @@
           icon(prof.done ? "edit" : "chat"), prof.done ? "Editar perfil" : "Completar perfil")),
       h("div", { class: "hc-metas" }, v.phone ? meta("phone", v.phone) : null, v.email ? meta("mail", v.email) : null),
       loc,
+      await companionCard(),
       h("ul", { class: "hc-rows" },
         row("user", "Minha conta", "/conta", "Dados e excluir conta"),
         row("help", "Suporte", "/suporte"),
