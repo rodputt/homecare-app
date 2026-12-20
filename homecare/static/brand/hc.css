@@ -615,3 +615,78 @@ body.hc-line-cleaning .hc-event.is-offer { background: var(--hc-surface); border
 body.hc-line-cleaning .hc-event.is-now { color: var(--hc-text); background: var(--hc-cleaning); }
 body.hc-line-cleaning .hc-event.is-now .hc-event-time, body.hc-line-cleaning .hc-event.is-now .hc-event-time > .hc-ic { color: var(--hc-text); }
 .hc-line-cleaning .hc-ws-dot.is-empty { background: transparent; }
+
+/* ---------- Perfil do profissional (entrevista de 20/12/2026) ----------
+   Foto em círculo; sem foto, as iniciais em cinza-claro. O cartão do perfil é o mesmo no app, no painel
+   e na família: foto grande, nome, categoria e fatos curtos, a apresentação, os selos com ícone e os grupos. */
+.hc-avatar { flex: none; display: inline-grid; place-items: center; object-fit: cover; border-radius: 50%; background: var(--hc-mist); border: 1px solid var(--hc-line); color: var(--hc-muted); font-weight: 600; letter-spacing: .02em; }
+.hc-avatar-sm { width: 40px; height: 40px; font-size: var(--hc-step--2); }
+.hc-avatar-md { width: 56px; height: 56px; font-size: var(--hc-step--1); }
+.hc-avatar-lg { width: 96px; height: 96px; font-size: var(--hc-step-2); }
+.hc-profile { display: grid; gap: var(--hc-space-4); }
+.hc-profile-head { display: flex; align-items: center; gap: var(--hc-space-4); }
+.hc .hc-profile-head h2 { margin: 0 0 var(--hc-space-2); font-size: var(--hc-step-2); font-weight: 500; letter-spacing: -0.015em; }
+.hc-chip .hc-ic { width: 16px; height: 16px; }
+.hc-profile-bio { margin: 0; font-size: var(--hc-step-0); line-height: 1.55; }
+.hc-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hc-badges li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; background: var(--hc-mist); border: 1px solid var(--hc-line); border-radius: var(--hc-radius-piece); font-size: var(--hc-step--1); font-weight: 500; }
+.hc-badges .hc-ic { color: var(--hc-accent); }
+.hc-profile-group { display: grid; gap: var(--hc-space-2); }
+.hc .hc-profile-group h3 { margin: 0; font-size: var(--hc-step--1); font-weight: 600; color: var(--hc-muted); }
+.hc-profile-group ul { margin: 0; padding: 0; list-style: none; }
+.hc .hc-profile .hc-btn { margin-top: var(--hc-space-2); }
+body.hc-line-cleaning .hc-badges .hc-ic { color: var(--hc-cleaning-ink); }
+
+/* Aviso "Complete seu perfil" no Hoje: linha cinza-claro com a foto (ou iniciais) e seta. */
+.hc .hc-nudge { display: flex; align-items: center; gap: var(--hc-space-3); padding: 12px 16px; color: var(--hc-text); text-decoration: none; background: var(--hc-accent-soft); border: 1px solid color-mix(in srgb, var(--hc-accent) 35%, transparent); border-radius: var(--hc-radius-piece); }
+.hc-nudge > span { flex: 1; }
+.hc-nudge small { display: block; color: var(--hc-muted); font-size: var(--hc-step--1); }
+body.hc-line-cleaning .hc-nudge { background: var(--hc-cleaning-soft); border-color: var(--hc-cleaning); }
+
+/* Entrevista: tela cheia, sem barra de abas. Progresso fino no alto (azul da marca), a conversa no meio e as
+   respostas prontas embaixo, em cápsulas brancas que ficam pretas quando marcadas. */
+body.hc-interviewing .hc-tabbar, body.hc-interviewing .hc-apphead { display: none; }
+.hc-interview { display: flex; flex-direction: column; gap: var(--hc-space-4); min-height: calc(100dvh - 40px); }
+.hc-interview-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--hc-space-3); padding: var(--hc-space-3) 0; background: var(--hc-ground); }
+.hc-progress { flex: 1; height: 4px; overflow: hidden; background: var(--hc-line); border-radius: 2px; }
+.hc-progress-fill { display: block; width: 0; height: 100%; background: var(--hc-accent); border-radius: 2px; transition: width .4s var(--hc-ease); }
+body.hc-line-cleaning .hc-progress-fill { background: var(--hc-cleaning); }
+.hc-talk { display: flex; flex-direction: column; gap: 10px; }
+.hc-talk-row { display: flex; align-items: flex-end; gap: 8px; }
+.hc-talk-row.hc-me { justify-content: flex-end; }
+.hc-talk-face { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--hc-mist); border: 1px solid var(--hc-line); }
+.hc-talk-bubble { max-width: 82%; padding: 11px 15px; font-size: var(--hc-step-0); line-height: 1.45; white-space: pre-wrap; background: var(--hc-mist); border: 1px solid var(--hc-line); border-radius: 20px 20px 20px 6px; }
+.hc-talk-bubble small { display: block; margin-top: 4px; color: var(--hc-muted); font-size: var(--hc-step--1); }
+.hc-me .hc-talk-bubble { color: var(--hc-surface); background: var(--hc-text); border-color: var(--hc-text); border-radius: 20px 20px 6px 20px; }
+.hc-me .hc-talk-bubble .hc-muted { color: color-mix(in srgb, var(--hc-surface) 70%, transparent); }
+.hc-me .hc-talk-bubble:has(> .hc-avatar) { padding: 6px; background: none; border: 0; }
+.hc-typing { display: inline-flex; gap: 5px; padding: 15px 16px; }
+.hc-typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--hc-gray); }
+@media (prefers-reduced-motion: no-preference) {
+  .hc-typing i { animation: hc-blink 1s infinite ease-in-out; }
+  .hc-typing i:nth-child(2) { animation-delay: .15s; }
+  .hc-typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes hc-blink { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+  .hc-talk-row { animation: hc-rise .22s var(--hc-ease); }
+}
+.hc-talk > .hc-profile { margin-top: var(--hc-space-3); padding: var(--hc-space-5); border: 1px solid var(--hc-line); border-radius: var(--hc-radius-sheet); }
+.hc-talk-dock { display: grid; gap: var(--hc-space-3); margin-top: auto; padding: var(--hc-space-4) 0 var(--hc-space-5); }
+.hc-talk-dock:empty { display: none; }
+.hc-talk-dock > .hc-linkbtn { justify-self: center; }
+.hc-talk-dock textarea { min-height: 140px; }
+.hc-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.hc .hc-option {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 16px;
+  font: 500 var(--hc-step--1)/1.2 var(--hc-font); color: var(--hc-text); background: var(--hc-surface);
+  border: var(--hc-hair) solid var(--hc-edge); border-radius: var(--hc-radius-pill); cursor: pointer;
+}
+.hc .hc-option:hover { background: var(--hc-mist); }
+.hc .hc-option[aria-pressed="true"] { color: var(--hc-surface); background: var(--hc-text); border-color: var(--hc-text); }
+.hc .hc-option .hc-ic { width: 18px; height: 18px; }
+.hc .hc-option[disabled] { opacity: .5; }
+
+/* Equipe da semana na família: rostos que abrem o perfil. */
+.hc-team { display: flex; gap: var(--hc-space-4); flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+.hc .hc-team button { display: grid; justify-items: center; gap: 6px; padding: 0; font: 500 var(--hc-step--1)/1.2 var(--hc-font); color: var(--hc-text); background: none; border: 0; cursor: pointer; }
+/* Lista de profissionais no painel: foto pequena ao lado do nome. */
+.hc-namecell { display: inline-flex; align-items: center; gap: 10px; }

@@ -13,6 +13,7 @@ from heroku_app import get_db
 
 from ..auth import current, require_role
 from ..http import ApiError, to_json
+from ..profile import photo_url
 from ..shifts import agency_tz, local_midnight
 from . import api
 
@@ -66,7 +67,9 @@ def _week(cur, patient: dict, tz, now: datetime) -> dict:
     today = now.astimezone(tz).date()
     monday = today - timedelta(days=today.isoweekday() - 1)
     start, end = local_midnight(monday, tz), local_midnight(monday + timedelta(days=7), tz)
-    cur.execute("SELECT sh.status, sh.starts_at, u.name AS caregiver_name FROM shifts sh LEFT JOIN users u ON u.id = sh.caregiver_id "
+    cur.execute("SELECT sh.status, sh.starts_at, u.id AS caregiver_id, u.name AS caregiver_name, c.category, "
+                "c.photo_updated_at, c.profile_done_at FROM shifts sh LEFT JOIN users u ON u.id = sh.caregiver_id "
+                "LEFT JOIN caregivers c ON c.user_id = sh.caregiver_id "
                 "WHERE sh.patient_id = %s AND sh.status <> 'cancelled' AND sh.starts_at >= %s AND sh.starts_at < %s",
                 (patient["id"], start, end))
     rows = cur.fetchall()
@@ -77,7 +80,19 @@ def _week(cur, patient: dict, tz, now: datetime) -> dict:
             "done": sum(1 for r in past if r["status"] in DONE or r["status"] == "in_progress"),
             "planned_so_far": len(past), "planned_week": len(rows),
             "incidents": cur.fetchone()["n"],
-            "caregivers": sorted({r["caregiver_name"].split()[0] for r in rows if r["caregiver_name"]})}
+            "caregivers": sorted({r["caregiver_name"].split()[0] for r in rows if r["caregiver_name"]}),
+            # Quem cuida nesta semana, com foto: a família toca e vê o perfil (entrevista) da pessoa.
+            "team": _team(rows)}
+
+
+def _team(rows: list[dict]) -> list[dict]:
+    seen: dict[int, dict] = {}
+    for r in rows:
+        if r["caregiver_id"] and r["caregiver_id"] not in seen:
+            seen[r["caregiver_id"]] = {"id": r["caregiver_id"], "name": r["caregiver_name"], "category": r["category"],
+                                       "photo_url": photo_url({"id": r["caregiver_id"], "photo_updated_at": r["photo_updated_at"]}),
+                                       "has_profile": r["profile_done_at"] is not None}
+    return sorted(seen.values(), key=lambda t: t["name"])
 
 
 @api.get("/family/overview")

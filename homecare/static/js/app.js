@@ -1,17 +1,27 @@
 /* App do cuidador (celular): hoje, convocações, agenda e extrato. Tudo também funciona pelo WhatsApp. */
 "use strict";
 (() => {
-  const { h, clear, get, post, del, act, toast, chip, field, time, dayTime, range, money, date, STATUS, CATEGORY, icon, meta } = HC;
+  const { h, clear, get, post, put, del, act, toast, chip, field, time, dayTime, range, money, date, STATUS, CATEGORY, icon, meta, avatar, profileCard } = HC;
   const view = document.getElementById("view");
   const btn = (label, onclick, cls = "", ic = null) => h("button", { class: `hc-btn ${cls}`, type: "button", onclick }, ic ? icon(ic) : null, label);
   const empty = (t) => h("p", { class: "hc-muted" }, t);
 
-  const routes = { hoje: () => today(false), convites: () => today(true), agenda: agenda, extrato: statement, perfil: profile };
+  const routes = { hoje: () => today(false), convites: () => today(true), agenda: agenda, extrato: statement, perfil: profile,
+                   entrevista: () => interview(false), "editar-perfil": () => interview(true) };
   const FIRST = (view.dataset.name || "").split(" ")[0];
   const hello = () => { const hr = new Date().getHours(); return hr < 12 ? "Bom dia" : hr < 18 ? "Boa tarde" : "Boa noite"; };
   document.getElementById("today-date").textContent = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", month: "short" }).format(new Date());
+  // Perfil incompleto: a entrevista abre sozinha na primeira vez. "Agora não" vale até fechar o app.
+  let profileState = null;
+  const myProfile = async () => (profileState = profileState || await get("/api/v1/my/profile"));
+  const LATER = "hc-perfil-depois";
+
   async function render() {
-    const name = location.hash.replace(/^#\//, "") || "hoje";
+    let name = location.hash.replace(/^#\//, "") || "hoje";
+    document.body.classList.toggle("hc-interviewing", name === "entrevista" || name === "editar-perfil");
+    if (name === "hoje" && !sessionStorage.getItem(LATER)) {
+      try { if (!(await myProfile()).done) { history.replaceState(null, "", "#/entrevista"); name = "entrevista"; document.body.classList.add("hc-interviewing"); } } catch (_) { /* segue para hoje */ }
+    }
     for (const a of document.querySelectorAll(".hc-tabbar a")) {
       if (a.getAttribute("href") === `#/${name}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
@@ -79,6 +89,11 @@
     const parts = [h("h1", {}, `${hello()}, ${FIRST}`)];
 
     const s = d.current;
+    const prof = await myProfile().catch(() => null);
+    if (prof && !prof.done) {
+      parts.push(h("a", { class: "hc-nudge", href: "#/entrevista" }, avatar({ name: view.dataset.name, photo_url: prof.photo_url }, "sm"),
+        h("span", {}, h("strong", {}, "Complete seu perfil"), h("small", {}, "Foto e apresentação · 2 minutos")), icon("arrow")));
+    }
     if (s) parts.push(currentShift(s));
     else parts.push(h("section", { class: "hc-card hc-quiet" }, meta("clock", "Nenhum plantão agora")));
     if (d.offers.length) parts.push(h("h2", { class: "hc-sechead" }, "Convites", h("span", { class: "hc-count" }, String(d.offers.length))));
@@ -217,9 +232,13 @@
 
   async function profile() {
     const v = view.dataset;
-    const loc = await locationCard();
+    profileState = null;
+    const [loc, prof] = await Promise.all([locationCard(), myProfile()]);
     const row = (ic, label, href, small) => h("li", {}, h("a", { class: "hc-rowlink", href }, icon(ic), h("span", {}, label, small ? h("small", {}, small) : null)));
-    clear(view, h("h1", {}, v.name),
+    clear(view,
+      profileCard(prof.card,
+        h("a", { class: `hc-btn ${prof.done ? "hc-ghost " : ""}hc-block`, href: prof.done ? "#/editar-perfil" : "#/entrevista" },
+          icon(prof.done ? "edit" : "chat"), prof.done ? "Editar perfil" : "Completar perfil")),
       h("div", { class: "hc-metas" }, v.phone ? meta("phone", v.phone) : null, v.email ? meta("mail", v.email) : null),
       loc,
       h("ul", { class: "hc-rows" },
@@ -228,6 +247,139 @@
         row("shield", "Privacidade", "/privacidade"),
         row("doc", "Termos de uso", "/termos")),
       h("form", { method: "post", action: "/logout" }, h("button", { class: "hc-btn hc-ghost hc-block", type: "submit" }, icon("logout"), "Sair")));
+  }
+
+
+  /* Entrevista do perfil, em conversa (como a do I'm AFK): a Dona Claudia pergunta em bolhas, a pessoa
+     responde tocando nas opções prontas. Cada resposta já fica salva, então dá para parar e voltar depois.
+     A apresentação vem rascunhada com o que a pessoa contou. */
+  async function interview(editing) {
+    profileState = null;
+    const d = await myProfile();
+    const qs = d.questions;
+    const answered = (q) => q.kind === "photo" ? !!d.photo_url : q.kind === "text" ? !!d.bio : d.answers[q.id] != null;
+    let i = editing ? 0 : Math.max(0, qs.findIndex((q) => !answered(q)));
+    if (!editing && qs.every(answered)) i = qs.length - 1;
+    let suggested = d.suggested_bio;
+    const fill = h("span", { class: "hc-progress-fill" });
+    const bar = h("div", { class: "hc-progress", role: "progressbar", "aria-label": "Andamento do perfil", "aria-valuemin": "0", "aria-valuemax": String(qs.length) }, fill);
+    const log = h("div", { class: "hc-talk", "aria-live": "polite" });
+    const dock = h("div", { class: "hc-talk-dock" });
+    const later = () => { sessionStorage.setItem(LATER, "1"); location.hash = "#/hoje"; };
+    clear(view, h("div", { class: "hc-interview" },
+      h("div", { class: "hc-interview-top" }, bar,
+        h("button", { class: "hc-iconbtn", type: "button", "aria-label": editing ? "Fechar" : "Agora não", onclick: () => (editing ? (location.hash = "#/perfil") : later()) }, icon("x"))),
+      log, dock));
+
+    const scroll = () => requestAnimationFrame(() => dock.scrollIntoView({ block: "end", behavior: "smooth" }));
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const face = () => h("img", { class: "hc-talk-face", src: "/static/brand/claudia-feliz.svg", alt: "" });
+    async function say(text, small) {
+      const typing = h("div", { class: "hc-talk-row" }, face(), h("div", { class: "hc-talk-bubble hc-typing", "aria-label": "Digitando" }, h("i"), h("i"), h("i")));
+      log.append(typing); scroll();
+      await wait(Math.min(1100, 350 + text.length * 12));
+      typing.replaceWith(h("div", { class: "hc-talk-row" }, face(),
+        h("div", { class: "hc-talk-bubble" }, text, small ? h("small", {}, small) : null)));
+      scroll();
+    }
+    const reply = (...content) => { log.append(h("div", { class: "hc-talk-row hc-me" }, h("div", { class: "hc-talk-bubble" }, ...content))); scroll(); };
+    const progress = (n) => { fill.style.width = `${Math.round((n / qs.length) * 100)}%`; bar.setAttribute("aria-valuenow", String(n)); };
+    const skip = (label = "Pular") => h("button", { class: "hc-linkbtn", type: "button", onclick: () => { reply(h("span", { class: "hc-muted" }, label)); next(); } }, label);
+    async function save(payload) {
+      const r = await put("/api/v1/my/profile", payload);
+      Object.assign(d, r); suggested = r.suggested_bio;
+      return r;
+    }
+
+    function photoDock(q) {
+      const input = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", class: "hc-sr", "aria-label": "Foto de perfil" });
+      const pick = h("label", { class: "hc-btn hc-block" }, icon("camera"), h("span", {}, d.photo_url ? "Trocar foto" : "Tirar ou escolher foto"), input);
+      input.addEventListener("change", () => {
+        if (!input.files.length) return;
+        const file = input.files[0];
+        const preview = URL.createObjectURL(file);
+        act(pick, async () => {
+          const fd = new FormData(); fd.append("photo", file);
+          const r = await post("/api/v1/my/profile/photo", fd);
+          d.photo_url = r.photo_url;
+          reply(h("img", { class: "hc-avatar hc-avatar-lg", src: preview, alt: "Sua foto" }));
+          next();
+        });
+      });
+      return [pick, d.photo_url ? h("button", { class: "hc-btn hc-ghost hc-block", type: "button", onclick: () => { reply(h("img", { class: "hc-avatar hc-avatar-lg", src: d.photo_url, alt: "Sua foto" })); next(); } }, "Manter a foto atual") : null,
+        skip("Depois")];
+    }
+
+    function choiceDock(q) {
+      const many = q.kind === "many";
+      const chosen = new Set(many ? (d.answers[q.id] || []) : []);
+      const done = h("button", { class: "hc-btn hc-block", type: "button", disabled: !chosen.size }, icon("check"), "Pronto");
+      const opts = q.options.map((o) => {
+        const b = h("button", { class: "hc-option", type: "button", "aria-pressed": String(many ? chosen.has(o.value) : d.answers[q.id] === o.value) },
+          o.icon ? icon(o.icon) : null, o.label);
+        b.addEventListener("click", () => {
+          if (!many) return answer([o.value]);
+          if (chosen.has(o.value)) chosen.delete(o.value);
+          else if (chosen.size >= q.max) return toast(`Escolha até ${q.max}`, "warn");
+          else chosen.add(o.value);
+          b.setAttribute("aria-pressed", String(chosen.has(o.value)));
+          done.disabled = !chosen.size;
+        });
+        return b;
+      });
+      const answer = (values) => act(null, async () => {
+        for (const b of dock.querySelectorAll("button")) b.disabled = true;
+        await save({ answers: { [q.id]: many ? values : values[0] } });
+        reply(q.options.filter((o) => values.includes(o.value)).map((o) => o.label).join(", "));
+        next();
+      }).finally(() => { for (const b of dock.querySelectorAll("button")) b.disabled = false; });
+      done.addEventListener("click", () => answer([...chosen]));
+      return [h("div", { class: "hc-options" }, opts), many ? done : null, skip(d.answers[q.id] != null ? "Manter como está" : "Pular")];
+    }
+
+    function textDock(q) {
+      const text = h("textarea", { rows: "5", maxlength: String(q.max_len), "aria-label": "Sua apresentação" });
+      text.value = d.bio || suggested || "";
+      const count = h("small", { class: "hc-muted" });
+      const recount = () => { count.textContent = `${text.value.length}/${q.max_len}`; };
+      text.addEventListener("input", recount); recount();
+      const send = h("button", { class: "hc-btn hc-block", type: "button" }, icon("check"), "Salvar");
+      send.addEventListener("click", () => act(send, async () => {
+        if (!text.value.trim()) throw new Error("escreva uma frase sobre você");
+        await save({ bio: text.value.trim() });
+        reply(text.value.trim());
+        next();
+      }));
+      return [h("label", { class: "hc-field" }, h("span", {}, "Sobre mim"), text), count, send,
+        d.bio && suggested && d.bio !== suggested ? h("button", { class: "hc-linkbtn", type: "button", onclick: () => { text.value = suggested; recount(); } }, "Usar o rascunho novo") : null];
+    }
+
+    async function ask() {
+      progress(i);
+      clear(dock);
+      const q = qs[i];
+      await say(q.ask, q.hint);
+      clear(dock, ...(q.kind === "photo" ? photoDock(q) : q.kind === "text" ? textDock(q) : choiceDock(q)));
+      scroll();
+    }
+    async function next() {
+      i += 1;
+      if (i < qs.length) return ask();
+      progress(qs.length);
+      clear(dock);
+      const r = await save({ done: true });
+      sessionStorage.removeItem(LATER);
+      await say(`Pronto, ${FIRST}! Seu perfil ficou assim:`);
+      log.append(profileCard(r.card));
+      clear(dock, h("a", { class: "hc-btn hc-block", href: "#/hoje" }, "Ir para o app"),
+        h("a", { class: "hc-btn hc-ghost hc-block", href: "#/editar-perfil" }, icon("edit"), "Mudar alguma resposta"));
+      scroll();
+    }
+
+    if (editing) await say(`Vamos revisar seu perfil, ${FIRST}. Suas respostas já vêm marcadas: é só confirmar ou trocar.`);
+    else if (i === 0) await say(`Oi, ${FIRST}! Eu sou a Dona Claudia. Vou montar seu perfil com umas perguntas rápidas. Leva uns 2 minutos.`);
+    else await say(`Oi de novo, ${FIRST}! Vamos continuar de onde paramos.`);
+    await ask();
   }
 
   async function statement() {
