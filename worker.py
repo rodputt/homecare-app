@@ -20,7 +20,7 @@ except ImportError:  # pragma: no cover
     pass
 
 from heroku_app import get_db
-from homecare import jobs
+from homecare import agenda, jobs
 from homecare.bot import process_inbox
 from homecare.shifts import agency_tz, generate_shifts, transition
 from homecare.whatsapp import WAKE_CHANNEL, dispatch_outbox, transport
@@ -61,6 +61,8 @@ def run_once(horizon_days: int | None = None, tr=None) -> dict:
             today = now.date()
             stats["shifts_created"] += generate_shifts(cur, agency_id, today, today + timedelta(days=horizon))
             stats["offers_expired"] += expire_offers(cur, agency_id)
+            # O que a família marcou, a Dona Claudia escala sozinha (a central só cuida do que sobrar perto da hora).
+            stats["autofill"] = stats.get("autofill", 0) + agenda.autofill(cur, agency_id, now)
             stats["reminders"] += jobs.reminders(cur, agency_id, tz, now)
             stats["missing_checkins"] = jobs.missing_checkins(cur, agency_id, tz, now)
             stats["gap_alerts"] += jobs.gap_alerts(cur, agency_id, tz, now)

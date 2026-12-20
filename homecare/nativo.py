@@ -73,7 +73,9 @@ def tabs_for(user: dict) -> list[dict]:
             elder = _tab("idoso", "Casa", "/familia#/idoso", "key", "key")
         else:
             elder = _tab("idoso", _called(rows[0]["name"]) if rows else "Perfil", "/familia#/idoso", "heart", "heart")
-        return [_tab("hoje", "Hoje", "/familia#/hoje", "house", "home"), elder,
+        cleaning = bool(rows) and all(r["service_line"] == "cleaning" for r in rows)
+        agenda = [] if cleaning else [_tab("agenda", "Agenda", "/familia#/agenda", "calendar", "agenda", sf_on="calendar")]
+        return [_tab("hoje", "Hoje", "/familia#/hoje", "house", "home"), *agenda, elder,
                 _tab("equipe", "Equipe", "/familia#/equipe", "person.2", "people"),
                 _tab("pagamentos", "Pagar", "/familia#/pagamentos", "creditcard", "wallet")]
     return []  # a equipe usa o painel, que tem o próprio menu

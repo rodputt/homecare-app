@@ -276,7 +276,8 @@ def add_time_off(cid: int):
 # --------------------------------------------------------------------------- idosos
 
 PATIENT_COLS = ("name", "birth_date", "cpf", "address", "lat", "lng", "geo_source", "care_level", "notes", "status",
-                "billing_hourly_cents", "service_line", "billing_visit_cents", "billing_companion_cents")
+                "billing_hourly_cents", "service_line", "billing_visit_cents", "billing_companion_cents",
+                "family_schedules")
 
 
 def _patient_fields(f: Fields, *, creating: bool) -> None:
@@ -290,6 +291,7 @@ def _patient_fields(f: Fields, *, creating: bool) -> None:
     f.text("notes", max_len=2000)
     f.choice("status", ("active", "paused", "discharged"))
     f.choice("service_line", LINES)  # cuidado (Eça Home Care) ou limpeza (Eça Cleaner)
+    f.boolean("family_schedules")  # a família cuida da agenda pelo app (agenda.py)
     if current()["role"] == "admin":  # valor cobrado do cliente: só o admin mexe em dinheiro
         f.integer("billing_hourly_cents", lo=0, hi=100_000_00)
         f.integer("billing_visit_cents", lo=0, hi=100_000_00)

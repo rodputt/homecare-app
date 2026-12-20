@@ -820,3 +820,26 @@ a.hc-nextcard-line span { text-decoration: underline; text-decoration-color: var
 .hc-comp-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: var(--hc-space-4) 0 0; padding: 0; list-style: none; }
 .hc-comp-facts li { display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-size: var(--hc-step--1); background: var(--hc-mist); border: 1px solid var(--hc-line); border-radius: var(--hc-radius-piece); }
 .hc-comp-facts .hc-ic { flex: none; width: 20px; height: 20px; color: var(--hc-muted); }
+
+/* Agenda da família: atalhos, dias e o editor da rotina da semana. */
+.hc-purposes.hc-ag-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hc .hc-ag-day { margin: var(--hc-space-4) 0 var(--hc-space-2); font-size: var(--hc-step-0); font-weight: 600; text-transform: capitalize; }
+.hc-comp .hc-chip-mist { margin-left: 6px; }
+.hc-ag-weekday { padding: var(--hc-space-3) 0; border-top: 1px solid var(--hc-line); }
+.hc-ag-weekday h2 { margin: 0 0 var(--hc-space-2); font-size: var(--hc-step-0); font-weight: 600; }
+.hc-ag-weekday > .hc-linkbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.hc-ag-weekday > .hc-linkbtn .hc-ic { width: 18px; height: 18px; }
+.hc-ag-slots { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hc-ag-slot { display: grid; grid-template-columns: 1fr 1fr 1.4fr auto; gap: 8px; align-items: center; }
+.hc .hc-ag-slot select {
+  width: 100%; min-height: 44px; padding: 0 28px 0 12px; font-size: var(--hc-step-0); background-color: var(--hc-mist);
+  background-position: calc(100% - 16px) 52%, calc(100% - 10px) 52%; border-radius: var(--hc-radius-piece);
+}
+.hc-ag-slot .hc-iconbtn { width: 40px; height: 40px; }
+.hc-ag-slot.is-locked { display: flex; gap: 10px; padding: 10px 14px; color: var(--hc-muted); background: var(--hc-mist); border-radius: var(--hc-radius-piece); }
+.hc-ag-slot.is-locked .hc-ic { flex: none; width: 20px; height: 20px; }
+.hc-ag-slot.is-locked small { display: block; font-size: var(--hc-step--1); }
+@media (max-width: 400px) {
+  .hc-ag-slot { grid-template-columns: 1fr 1fr auto; }
+  .hc-ag-slot select[aria-label="Quem vai"] { grid-column: 1 / 3; grid-row: 2; }
+}

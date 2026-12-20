@@ -8,15 +8,13 @@ from flask import jsonify, request
 
 from heroku_app import get_db
 
-from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
 from ..lines import check_line, guard_line
 from ..scheduling import fmt_hhmm
-from ..shifts import agency_tz, generate_shifts, local_midnight, retire_plan_shifts
+from ..care_plan import create_version
+from ..shifts import agency_tz
 from . import api
-
-DEFAULT_HORIZON_DAYS = 28
 
 
 def _plan_json(cur: Any, plan: dict) -> dict:
@@ -158,37 +156,8 @@ def new_plan(pid: int):
             if missing:
                 raise ApiError(422, f"cuidador preferido não encontrado: {sorted(missing)}")
 
-        # Serializa mudanças de plano do mesmo idoso.
-        cur.execute("SELECT id FROM patients WHERE id = %s FOR UPDATE", (pid,))
-        cur.execute("SELECT * FROM care_plans WHERE patient_id = %s AND (valid_to IS NULL OR valid_to >= %s) "
-                    "ORDER BY valid_from", (pid, valid_from))
-        overlapping = cur.fetchall()
-        if any(p["valid_from"] >= valid_from for p in overlapping):
-            raise ApiError(409, "já existe plano começando nesta data ou depois; escolha uma data posterior")
-        for p in overlapping:
-            cur.execute("UPDATE care_plans SET valid_to = %s WHERE id = %s", (valid_from - timedelta(days=1), p["id"]))
-            audit(cur, agency_id, me_["id"], "end_plan", "care_plans", p["id"],
-                  before={"valid_to": p["valid_to"]}, after={"valid_to": valid_from - timedelta(days=1)})
-        review = retire_plan_shifts(cur, agency_id, [p["id"] for p in overlapping],
-                                    local_midnight(valid_from, tz), me_["id"])
-
-        cur.execute("INSERT INTO care_plans (agency_id, patient_id, valid_from, valid_to, notes, created_by) "
-                    "VALUES (%s, %s, %s, %s, %s, %s) RETURNING *",
-                    (agency_id, pid, valid_from, valid_to, f.out.get("notes"), me_["id"]))
-        plan = cur.fetchone()
-        for s in slots:
-            cur.execute("INSERT INTO care_plan_slots (care_plan_id, weekday, start_minute, duration_minutes, "
-                        "required_category, headcount, preferred_caregiver_id) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                        (plan["id"], s["weekday"], s["start"], s["duration_minutes"], s["category"],
-                         s.get("headcount") or 1, s.get("preferred_caregiver_id")))
-        for i, t in enumerate(tasks):
-            cur.execute("INSERT INTO care_tasks (care_plan_id, title, suggested_minute, required, position) "
-                        "VALUES (%s, %s, %s, %s, %s)",
-                        (plan["id"], t["title"], t.get("suggested_time"), t.get("required", True), i))
-        audit(cur, agency_id, me_["id"], "create", "care_plans", plan["id"],
-              after={"valid_from": valid_from, "slots": slots, "tasks": tasks})
-        created = generate_shifts(cur, agency_id, valid_from, today + timedelta(days=DEFAULT_HORIZON_DAYS),
-                                  patient_id=pid)
+        plan, review, created = create_version(cur, agency_id, pid, me_["id"], valid_from=valid_from, valid_to=valid_to,
+                                               notes=f.out.get("notes"), slots=slots, tasks=tasks, tz=tz, today=today)
         result = _plan_json(cur, plan)
         result["shifts_created"] = created
         result["shifts_to_review"] = review

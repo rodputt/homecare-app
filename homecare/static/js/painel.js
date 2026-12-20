@@ -110,11 +110,12 @@
   }
 
   async function home() {
-    const [a, gaps, incidents] = await Promise.all([
+    const [a, gaps, incidents, famAct] = await Promise.all([
       // O dono escolhe ver as duas centrais juntas ou uma só (#/inicio/limpeza); a central vê só a sua.
       get(`/api/v1/analytics/overview${lineFilter() ? `?line=${lineFilter()}` : ""}`),
       get(`/api/v1/schedule/gaps?days=7${lineFilter() ? `&line=${lineFilter()}` : ""}`),
       get(`/api/v1/incidents?open=1${lineFilter() ? `&line=${lineFilter()}` : ""}`),
+      lineFilter() === "cleaning" ? { items: [] } : get("/api/v1/family-activity?days=7").catch(() => ({ items: [] })),
     ]);
     const tasks = todo(a);
     const T = a.team, C = a.coverage, P = a.patients, D = a.today, L = a.last_30_days;
@@ -202,7 +203,12 @@
             { high: "alta", medium: "média", low: "baixa" }[i.severity])),
           h("td", {}, i.description), h("td", {}, i.reported_by_name),
           h("td", {}, btn("Resolver", (e) => act(e.target, async () => { await post(`/api/v1/incidents/${i.id}/resolve`); render(); }, "Ocorrência resolvida"), "hc-sm hc-ghost"))))) :
-        empty("Nenhuma ocorrência aberta."));
+        empty("Nenhuma ocorrência aberta."),
+      // A família cuida da agenda pelo app; a central só acompanha (e age no que virou buraco acima).
+      famAct.items.length ? [h("h2", {}, "Mudanças feitas pelas famílias (7 dias)"),
+        table(["Quando", "Idoso", "Quem", "O quê"], famAct.items.map((i) =>
+          h("tr", {}, h("td", {}, dayTime(i.at)), h("td", {}, i.patient_id ? h("a", { href: `#/idoso/${i.patient_id}` }, i.patient_name) : "—"),
+            h("td", {}, i.who), h("td", {}, i.text))))] : null);
   }
 
   // ------------------------------------------------------------------ agenda semanal
@@ -435,6 +441,8 @@
       field("Longitude (automática)", h("input", { name: "lng", value: p.lng ?? "", "data-type": "float" })),
       cleaning ? null : field("Nível de cuidado", h("input", { name: "care_level", value: p.care_level || "" })),
       field("Situação", h("select", { name: "status" }, ["active", "paused", "discharged"].map((s) => h("option", { value: s, selected: s === p.status }, { active: "Ativo", paused: "Pausado", discharged: "Alta" }[s])))),
+      cleaning ? null : h("label", { class: "hc-check" }, h("input", { type: "checkbox", name: "family_schedules", checked: p.family_schedules !== false }),
+        h("span", {}, "A família cuida da agenda pelo app (rotina, extra e cancelamento com 48h)")),
       IS_ADMIN && !cleaning ? field("Valor por hora cobrado da família (R$)", h("input", { name: "billing_hourly_cents", "data-type": "money", inputmode: "decimal", placeholder: "ex.: 45,00", value: reais(p.billing_hourly_cents) })) : null,
       IS_ADMIN && !cleaning ? field("Valor por hora de companhia (R$; vazio = R$ 65,00)", h("input", { name: "billing_companion_cents", "data-type": "money", inputmode: "decimal", placeholder: "65,00", value: reais(p.billing_companion_cents) })) : null,
       IS_ADMIN && cleaning ? field("Valor por visita cobrado do cliente (R$)", h("input", { name: "billing_visit_cents", "data-type": "money", inputmode: "decimal", placeholder: "ex.: 150,00", value: reais(p.billing_visit_cents) })) : null,
