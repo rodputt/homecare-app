@@ -690,3 +690,28 @@ body.hc-line-cleaning .hc-progress-fill { background: var(--hc-cleaning); }
 .hc .hc-team button { display: grid; justify-items: center; gap: 6px; padding: 0; font: 500 var(--hc-step--1)/1.2 var(--hc-font); color: var(--hc-text); background: none; border: 0; cursor: pointer; }
 /* Lista de profissionais no painel: foto pequena ao lado do nome. */
 .hc-namecell { display: inline-flex; align-items: center; gap: 10px; }
+
+/* Eça Família (20/12/2026): cabeçalho com a foto do idoso, lista da equipe com "combina", valor em aberto
+   grande e as faturas com o botão de pagar. Atalhos para as seções só no app nativo (lá a barra de abas
+   do site fica escondida). */
+.hc-family-head { display: flex; align-items: center; gap: var(--hc-space-3); }
+.hc-family-head .hc-family-title { margin: 0; }
+.hc-family-head a { flex: none; border-radius: 50%; }
+.hc-only-nativo { display: none; }
+.hc-nativo .hc-only-nativo { display: grid; }
+.hc-teamlist { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.hc .hc-teamcard { display: flex; align-items: center; gap: var(--hc-space-3); width: 100%; padding: 14px 16px; text-align: left; font: inherit; color: var(--hc-text); background: var(--hc-surface); border: 1px solid var(--hc-line); border-radius: var(--hc-radius-piece); cursor: pointer; }
+.hc .hc-teamcard:hover { border-color: var(--hc-edge); }
+.hc-teamcard > .hc-ic { flex: none; color: var(--hc-muted); width: 18px; height: 18px; }
+.hc-teamcard-body { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.hc-teamcard-body .hc-meta { margin: 0; font-size: var(--hc-step--1); color: var(--hc-muted); }
+.hc-teamcard-body .hc-chip { justify-self: start; }
+.hc-match { display: flex; align-items: center; gap: 6px; font-size: var(--hc-step--1); font-weight: 500; color: var(--hc-accent); }
+.hc-match .hc-ic { width: 16px; height: 16px; flex: none; }
+.hc-bigmoney { font-size: var(--hc-step-3); font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
+.hc-invoice { display: grid; gap: 10px; padding-top: var(--hc-space-3); border-top: 1px solid var(--hc-line); }
+.hc .hc-invoice .hc-rowlink, .hc .hc-rows button.hc-rowlink { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.hc-invoice .hc-rowlink { background: none; border: 0; padding: 0; }
+.hc-invoice .hc-chip { vertical-align: middle; }
+.hc .hc-card.hc-stack > h3:first-child { margin: 0; }
+.hc-card .hc-metas .hc-meta { margin: 0; }
