@@ -25,27 +25,19 @@ Precisa do Android Studio (ou do SDK com a plataforma 36 e o JDK 17).
 
 ```bash
 cd android
-gradle wrapper            # uma vez, se não houver gradlew
 ./gradlew assembleDebug   # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew bundleRelease   # app/build/outputs/bundle/release/app-release.aab (para o Google Play)
 ```
 
-Assinatura do envio: crie a chave uma vez e guarde fora do git (sem ela não dá para atualizar o app):
+Assinatura do envio: a chave foi criada em 19/12/2026 e mora fora do git, em `~/Library/Eca-android/` no Mac do
+Rodrigo (`eca-upload.jks`, alias `eca-upload`, e `keystore.properties` com a senha). Guarde uma cópia da pasta num
+cofre de senhas. Em outro computador, copie a pasta, ajuste `storeFile` e ligue o arquivo ao projeto:
 
 ```bash
-keytool -genkey -v -keystore ~/eca-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias eca
+ln -s ~/Library/Eca-android/keystore.properties android/keystore.properties   # ignorado pelo git
 ```
 
-e um `android/keystore.properties` (ignorado pelo git):
-
-```
-storeFile=/Users/<você>/eca-upload.jks
-storePassword=...
-keyAlias=eca
-keyPassword=...
-```
-
-No Google Play, deixe o Google guardar a chave do app (Play App Signing, padrão); esta é só a chave de envio.
+No Google Play, deixe o Google guardar a chave do app (Play App Signing, padrão); esta é só a chave de envio (se for perdida, dá para pedir a troca ao Google).
 
 ## Identidade
 

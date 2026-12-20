@@ -46,6 +46,16 @@ def _visible(cur, cid: int) -> dict:
     raise not_found("profissional")
 
 
+def _may_ask(cur, row: dict) -> bool:
+    """Só com o perfil incompleto, nunca no meio de um plantão nem na conta da revisão das lojas (o revisor
+    precisa cair direto no Hoje, como dizem as notas). O convite no Hoje e no Perfil continua nos dois casos."""
+    from ..nativo import review_email
+    if row["profile_done_at"] is not None or (current().get("email") or "").lower() == review_email():
+        return False
+    cur.execute("SELECT 1 FROM shifts WHERE caregiver_id = %s AND status = 'in_progress' LIMIT 1", (row["id"],))
+    return cur.fetchone() is None
+
+
 def _payload(row: dict) -> dict:
     line = P.line_for(row["category"])
     answers = row["profile"] or {}
@@ -57,8 +67,10 @@ def _payload(row: dict) -> dict:
 @api.get("/my/profile")
 @require_role("caregiver")
 def my_profile():
+    """"ask" diz se a entrevista pode abrir sozinha ao entrar no app."""
     with get_db().connection() as conn, conn.cursor() as cur:
-        return jsonify(to_json(_payload(_mine(cur))))
+        row = _mine(cur)
+        return jsonify(to_json({**_payload(row), "ask": _may_ask(cur, row)}))
 
 
 @api.put("/my/profile")
