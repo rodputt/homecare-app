@@ -687,7 +687,7 @@ body.hc-line-cleaning .hc-progress-fill { background: var(--hc-cleaning); }
 
 /* Equipe da semana na família: rostos que abrem o perfil. */
 .hc-team { display: flex; gap: var(--hc-space-4); flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
-.hc .hc-team button { display: grid; justify-items: center; gap: 6px; padding: 0; font: 500 var(--hc-step--1)/1.2 var(--hc-font); color: var(--hc-text); background: none; border: 0; cursor: pointer; }
+.hc .hc-team button, .hc .hc-team a { display: grid; justify-items: center; gap: 6px; padding: 0; font: 500 var(--hc-step--1)/1.2 var(--hc-font); color: var(--hc-text); background: none; border: 0; cursor: pointer; }
 /* Lista de profissionais no painel: foto pequena ao lado do nome. */
 .hc-namecell { display: inline-flex; align-items: center; gap: 10px; }
 
@@ -700,7 +700,7 @@ body.hc-line-cleaning .hc-progress-fill { background: var(--hc-cleaning); }
 .hc-only-nativo { display: none; }
 .hc-nativo .hc-only-nativo { display: grid; }
 .hc-teamlist { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.hc .hc-teamcard { display: flex; align-items: center; gap: var(--hc-space-3); width: 100%; padding: 14px 16px; text-align: left; font: inherit; color: var(--hc-text); background: var(--hc-surface); border: 1px solid var(--hc-line); border-radius: var(--hc-radius-piece); cursor: pointer; }
+.hc .hc-teamcard { display: flex; align-items: center; gap: var(--hc-space-3); width: 100%; padding: 14px 16px; text-align: left; font: inherit; color: var(--hc-text); background: var(--hc-surface); border: 1px solid var(--hc-line); border-radius: var(--hc-radius-piece); cursor: pointer; text-decoration: none; }
 .hc .hc-teamcard:hover { border-color: var(--hc-edge); }
 .hc-teamcard > .hc-ic { flex: none; color: var(--hc-muted); width: 18px; height: 18px; }
 .hc-teamcard-body { flex: 1; display: grid; gap: 4px; min-width: 0; }

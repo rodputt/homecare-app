@@ -41,7 +41,7 @@ def my_today():
             cur.execute("SELECT check_in_at FROM attendances WHERE shift_id = %s", (cur_shift["id"],))
             att = cur.fetchone()
             current_detail["check_in_at"] = att["check_in_at"] if att else None
-        cur.execute("SELECT o.id AS offer_id, o.expires_at, sh.id, sh.starts_at, sh.ends_at, sh.required_category, "
+        cur.execute("SELECT o.id AS offer_id, o.expires_at, sh.id, sh.patient_id, sh.starts_at, sh.ends_at, sh.required_category, "
                     "p.name AS patient_name FROM shift_offers o JOIN shifts sh ON sh.id = o.shift_id "
                     "JOIN patients p ON p.id = sh.patient_id WHERE o.caregiver_id = %s AND o.response = 'pending' "
                     "AND sh.status = 'offered' ORDER BY sh.starts_at", (me_["id"],))

@@ -162,3 +162,40 @@ def test_staff_pages_work_with_elder_photo(api, db, team, agency):
                      "'coord@example.com', 'active') RETURNING id", (agency["id"],))[0]["id"]
     api.login(coord)
     assert api.get("/patients").status_code == 200
+
+
+def test_profile_screens_both_ways(api, db, team, agency):
+    pid = team["pid"]
+    rita = _family(db, pid)
+    api.login(rita)
+    api.put(f"/family/patients/{pid}/profile", {"answers": {"saude": ["alzheimer"]}, "about": "Adora samba.", "done": True})
+    api.login(team["ana"])
+    assert api.get(f"/my/patients/{pid}").status_code == 404  # sem plantão nem convite
+    assert api.get(f"/patients/{pid}/profile").status_code == 404
+    # Convidada (convocação pendente): já vê o perfil, mas não o endereço.
+    from tests.test_whatsapp import extra_shift
+    from datetime import timedelta
+    api.login(agency["admin_id"])
+    sid = extra_shift(api, pid, timedelta(days=2))
+    db.query("UPDATE shifts SET status = 'offered', caregiver_id = %s WHERE id = %s", (team["ana"], sid))
+    db.query("INSERT INTO shift_offers (shift_id, caregiver_id, channel, expires_at) VALUES (%s, %s, 'app', now() + interval '1 day')",
+             (sid, team["ana"]))
+    api.login(team["ana"])
+    r = api.get(f"/my/patients/{pid}")
+    assert r.status_code == 200 and r.json["card"]["bio"] == "Adora samba." and r.json["address"] is None, r.json
+    assert api.get("/my/today").json["offers"][0]["patient_id"] == pid
+    # Plantão confirmado: vê o endereço e o próximo plantão com o idoso.
+    db.query("UPDATE shifts SET status = 'confirmed', caregiver_id = %s WHERE id = %s", (team["ana"], sid))
+    r = api.get(f"/my/patients/{pid}").json
+    assert r["address"] and r["next_with_me"] and isinstance(r["tasks"], list)
+    assert "phone" not in r["card"]
+
+    # A família vê a tela do profissional com o que combina; outro profissional não.
+    db.query("UPDATE caregivers SET profile = '{\"especialidades\": [\"alzheimer\"]}' WHERE user_id = %s", (team["ana"],))
+    api.login(rita)
+    f = api.get(f"/family/caregivers/{team['ana']}").json
+    assert f["card"]["name"] == "Ana Souza" and f["with"][0]["matches"] == ["Alzheimer e demência"] and f["with"][0]["next_at"]
+    api.login(agency["admin_id"])
+    other = api.post("/caregivers", {"name": "Zé Lima", "phone": "+5511988887777", "category": "cuidador"}).json["id"]
+    api.login(rita)
+    assert api.get(f"/family/caregivers/{other}").status_code == 404
