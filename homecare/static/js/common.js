@@ -231,13 +231,13 @@ const HC = (() => {
 
   /* ---------------------------------------------------------------- telas de perfil (20/12/2026)
      Uma leitura de cima para baixo: quem é (foto grande e nome), quando você vai (cartão em destaque),
-     o que pede atenção (bloco com barra lateral e frases em negrito), o que fazer (lista com check),
-     e por último o que ajuda na conversa. Cada bloco é um painel com título pequeno e ícone. */
+     os fatos do dia a dia logo abaixo, sem título (já são o perfil), o que fazer (lista com check),
+     e por último o que ajuda na conversa. Painéis em vidro neutro, sem cor (pedido do Rodrigo, 20/12). */
   const ATTN_ICON = { saude: "heart", comida: "food", mobilidade: "walk", preferencia: "user", atencao: "alert", produtos: "spark" };
   const ATTN_KIND = { saude: "Saúde", comida: "Comida", mobilidade: "Mobilidade", preferencia: "Banho e troca", atencao: "Cuidado", produtos: "Produtos" };
   function panel(title, ic, cls, ...body) {
     return h("section", { class: `hc-panel ${cls || ""}`.trim() },
-      h("h2", { class: "hc-panel-title" }, icon(ic), h("span", {}, title)), ...body);
+      title ? h("h2", { class: "hc-panel-title" }, h("span", {}, title)) : null, ...body);
   }
   const rowsList = (items) => h("ul", { class: "hc-attn" }, items.map((it) =>
     h("li", {}, h("span", { class: "hc-attn-ic" }, icon(it.icon || "check")),
@@ -270,14 +270,14 @@ const HC = (() => {
         x.address ? h("a", { class: "hc-nextcard-line", href: `https://maps.apple.com/?q=${encodeURIComponent(x.address)}`, target: "_blank", rel: "noopener" }, icon("pin"), h("span", {}, x.address)) : null,
         x.done ? h("span", { class: "hc-nextcard-line" }, icon("check"), h("span", {}, `Você já foi ${x.done} ${x.done === 1 ? "vez" : "vezes"}`)) : null]));
     }
-    // Atenção: saúde, mobilidade, comida, preferência e a casa (animal, fumante, escada...).
+    // Fatos: saúde, mobilidade, comida, preferência e a casa (animal, fumante, escada...), sem título.
     const attn = [];
     for (const t of group("saude")) attn.push({ label: t, kind: ATTN_KIND.saude, icon: ATTN_ICON.saude });
     for (const id of ["mobilidade", "preferencia", "produtos"]) if (fact(id)) attn.push({ label: fact(id), kind: ATTN_KIND[id], icon: ATTN_ICON[id] });
     for (const t of group("comida")) if (t !== "Come de tudo") attn.push({ label: t, kind: ATTN_KIND.comida, icon: ATTN_ICON.comida });
     for (const t of group("atencao")) attn.push({ label: t, kind: ATTN_KIND.atencao, icon: ATTN_ICON.atencao });
     for (const b of c.badges) attn.push({ label: b.label, kind: "Casa", icon: b.icon || "home" });
-    if (attn.length) out.push(panel("Atenção", "alert", "hc-panel-attn", rowsList(attn)));
+    if (attn.length) out.push(panel(null, null, "hc-panel-facts", rowsList(attn)));
     const help = casa ? group("prioridades") : group("ajuda");
     if (help.length) out.push(panel(casa ? "Na visita" : "Precisa de ajuda com", "check", "", checkList(help)));
     if (c.bio) out.push(panel(casa ? "Recado" : "Quem é", "note", "", h("p", { class: "hc-panel-text" }, c.bio)));
@@ -312,7 +312,7 @@ const HC = (() => {
           w.done ? h("span", { class: "hc-nextcard-line" }, icon("check"), h("span", {}, `Já ${x.casa ? "veio" : "cuidou"} ${w.done} ${w.done === 1 ? "vez" : "vezes"}`)) : null]));
       }
       if (w.matches.length) {
-        out.push(panel(`Combina com ${x.casa ? "a casa" : w.patient_name.split(" ").slice(0, 2).join(" ")}`, "spark", "hc-panel-match", checkList(w.matches)));
+        out.push(panel(`Combina com ${x.casa ? "a casa" : w.patient_name.split(" ").slice(0, 2).join(" ")}`, "spark", "", checkList(w.matches)));
       }
     }
     if (c.bio) out.push(panel("Apresentação", "note", "", h("p", { class: "hc-panel-text" }, c.bio)));
