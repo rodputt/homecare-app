@@ -1,6 +1,8 @@
 """Fase 4: páginas, identidade visual, links, contas de demonstração e seed."""
 from __future__ import annotations
 
+import pytest
+
 import os
 import subprocess
 import sys
@@ -55,6 +57,19 @@ def test_demo_login_only_in_demo_mode_and_test_accounts(app, db, agency):
     assert c.post(f"/entrar/demo/{agency['admin_id']}", json={}).status_code == 404  # conta real nunca
     r = c.post(f"/entrar/demo/{demo}", json={})
     assert r.status_code == 200 and r.json["next"] == "/painel"
+
+
+@pytest.mark.parametrize("agent,shown", [
+    ("EcaApp-iOS/1.0.0", False), ("EcaApp-Android/1.0.0", False), ("EcaApp-iOS/1.0", False), ("EcaApp-iOS/x", False),
+    ("EcaApp-iOS/1.0.1", True), ("EcaApp-Android/1.0.1", True), ("EcaApp-iOS/1.1", True), ("EcaApp-iOS/1.0.10", True),
+])
+def test_demo_accounts_in_the_app_only_from_1_0_1(app, db, monkeypatch, agent, shown):
+    c = app.test_client()
+    page = lambda: c.get("/entrar", headers={"User-Agent": f"Mozilla/5.0 Mobile {agent}"}).get_data(as_text=True)  # noqa: E731
+    monkeypatch.setenv("DEMO_MODE", "0")
+    assert "demo-box" not in page() and "review-form" in page()
+    monkeypatch.setenv("DEMO_MODE", "1")
+    assert ("demo-box" in page()) is shown and "review-form" in page()
 
 
 def test_seed_creates_demo_data(db):
