@@ -323,3 +323,17 @@ def test_br_mobile_without_nine():
     assert br_mobile("5511999488847") == "5511999488847"
     assert br_mobile("551132165400") == "551132165400"  # fixo fica como está
     assert br_mobile("16282354138") == "16282354138"
+
+
+def test_queue_wakes_worker_right_away(app, db, team):
+    """Código de login e mensagens recebidas acordam o worker por LISTEN/NOTIFY, sem esperar o ciclo de 30 s."""
+    import worker
+    c = app.test_client()
+    with app.app_context():
+        waker = worker.Waker()
+        assert waker.wait(0.1) is False  # conecta e escuta; nada na fila
+        assert c.post("/auth/code/request", json={"destination": ANA}).status_code == 200
+        assert waker.wait(2) is True
+        assert worker.run_messages()["outbox"]["simulated"] >= 1
+        assert waker.wait(0.2) is False
+        waker.conn.close()

@@ -152,7 +152,18 @@ def store_webhook(payload: dict) -> int:
                     stored += cur.rowcount
                     cur.execute("UPDATE users SET wa_last_inbound_at = %s WHERE phone = %s",
                                 (datetime.fromtimestamp(msg["at"], timezone.utc), "+" + peer))
+        if stored:
+            wake_worker(cur)
     return stored
+
+
+WAKE_CHANNEL = "wa_wake"
+
+
+def wake_worker(cur: Any) -> None:
+    """Acorda o worker na hora (LISTEN/NOTIFY; o aviso só sai quando a transação confirma).
+    Sem isso, código de login e respostas esperam o próximo ciclo de 30 s."""
+    cur.execute("SELECT pg_notify(%s, '')", (WAKE_CHANNEL,))
 
 
 # --------------------------------------------------------------------------- envio
