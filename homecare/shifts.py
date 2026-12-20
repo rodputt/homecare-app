@@ -152,7 +152,7 @@ def _shift_info(cur: Any, shift: dict) -> ShiftInfo:
         preferred = row and row["preferred_caregiver_id"]
     soon = shift["starts_at"] - datetime.now(shift["starts_at"].tzinfo) <= LIVE_WINDOW
     return ShiftInfo(shift["starts_at"], shift["ends_at"], shift["required_category"],
-                     p["lat"], p["lng"], preferred, use_live=soon)
+                     p["lat"], p["lng"], preferred, use_live=soon, companion=shift.get("purpose") is not None)
 
 
 def load_candidates(cur: Any, shift: dict, tz: ZoneInfo, caregiver_ids: list[int] | None = None) -> list[CandidateInfo]:
@@ -202,6 +202,7 @@ def load_candidates(cur: Any, shift: dict, tz: ZoneInfo, caregiver_ids: list[int
             availability=avail[c["user_id"]], time_off=off[c["user_id"]], shifts=busy[c["user_id"]],
             past_visits_to_patient=visits.get(c["user_id"], 0),
             days_at_patient=same_home[c["user_id"]],
+            does_companion=c["does_companion"],
         )
         for c in cgs
     ]

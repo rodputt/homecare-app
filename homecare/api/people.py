@@ -66,7 +66,7 @@ CAREGIVER_SELECT = (
     "c.hourly_rate_cents, c.address, c.lat, c.lng, c.max_weekly_minutes, c.max_daily_minutes, "
     "c.min_rest_minutes, c.skills, c.active, c.pix_key, c.pix_key_type, c.geo_source, c.share_location, "
     "c.last_lat, c.last_lng, c.last_accuracy_m, c.last_seen_at, c.last_source, "
-    "c.bio, c.profile, c.profile_done_at, c.photo_updated_at FROM caregivers c JOIN users u ON u.id = c.user_id "
+    "c.bio, c.profile, c.profile_done_at, c.photo_updated_at, c.does_companion FROM caregivers c JOIN users u ON u.id = c.user_id "
 )
 
 
@@ -83,6 +83,7 @@ def _caregiver_fields(f: Fields, *, creating: bool) -> None:
     f.integer("max_daily_minutes", lo=0, hi=1440)
     f.integer("min_rest_minutes", lo=0, hi=1440)
     f.boolean("active")
+    f.boolean("does_companion")
     # Chave Pix para o repasse: só o admin altera, e a mudança vai para a auditoria.
     f.choice("pix_key_type", ("CPF", "CNPJ", "EMAIL", "PHONE", "EVP"))
     f.text("pix_key", max_len=140)
@@ -263,7 +264,7 @@ def add_time_off(cid: int):
 # --------------------------------------------------------------------------- idosos
 
 PATIENT_COLS = ("name", "birth_date", "cpf", "address", "lat", "lng", "geo_source", "care_level", "notes", "status",
-                "billing_hourly_cents", "service_line", "billing_visit_cents")
+                "billing_hourly_cents", "service_line", "billing_visit_cents", "billing_companion_cents")
 
 
 def _patient_fields(f: Fields, *, creating: bool) -> None:
@@ -280,6 +281,7 @@ def _patient_fields(f: Fields, *, creating: bool) -> None:
     if current()["role"] == "admin":  # valor cobrado do cliente: só o admin mexe em dinheiro
         f.integer("billing_hourly_cents", lo=0, hi=100_000_00)
         f.integer("billing_visit_cents", lo=0, hi=100_000_00)
+        f.integer("billing_companion_cents", lo=0, hi=100_000_00)
 
 
 def _public(row: dict) -> dict:

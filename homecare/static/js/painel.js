@@ -219,7 +219,7 @@
     const rows = active.map((p) => h("tr", {}, h("th", {}, h("a", { href: `#/idoso/${p.id}` }, p.name)),
       days.map((d) => h("td", {}, (byPatient[p.id]?.[d] || []).map((s) =>
         h("button", { class: `hc-shift st-${s.status}`, type: "button", onclick: () => openShift(s.id) },
-          `${time(s.starts_at)}–${time(s.ends_at)}`, h("br"), s.caregiver_name || STATUS[s.status]))))));
+          `${time(s.starts_at)}–${time(s.ends_at)}`, s.purpose ? " · companhia" : "", h("br"), s.caregiver_name || STATUS[s.status]))))));
     clear(view,
       h("div", { class: "hc-row hc-between" }, h("h1", {}, "Agenda da semana"),
         h("div", { class: "hc-row" }, btn("← Anterior", () => move(-1), "hc-ghost hc-sm"),
@@ -262,13 +262,17 @@
   function closeDrawer() { drawerRoot.replaceChildren(); }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
 
+  // Visita de companhia pedida pela família (motivo da visita).
+  const COMPANION = { conversa: "conversa", consulta: "consulta", mercado: "mercado", passeio: "passeio", celular: "celular", casa: "ajuda em casa" };
   async function openShift(id) {
     const s = await get(`/api/v1/shifts/${id}`).catch((e) => { toast(e.message, "err"); });
     if (!s) return;
     const reload = () => { openShift(id); if (location.hash.startsWith("#/agenda") || location.hash === "#/inicio" || !location.hash) render(); };
     const body = h("div", { class: "hc-stack" });
     drawer(h("h2", {}, `${s.patient_name}`),
-      h("p", {}, range(s.starts_at, s.ends_at), " · ", CATEGORY[s.required_category], " · ", chip(s.status)),
+      h("p", {}, range(s.starts_at, s.ends_at), " · ", s.purpose ? `Companhia (${COMPANION[s.purpose] || s.purpose})` : CATEGORY[s.required_category], " · ", chip(s.status)),
+      s.family_note ? HC.meta("note", `Recado da família: ${s.family_note}`) : null,
+      s.rating ? HC.meta("star", `Nota da família: ${s.rating} de 5`) : null,
       s.caregiver_name ? h("p", {}, "Cuidador: ", h("strong", {}, s.caregiver_name)) : null,
       s.cancel_reason ? h("p", { class: "hc-muted" }, `Motivo: ${s.cancel_reason}`) : null,
       body);
@@ -427,6 +431,7 @@
       cleaning ? null : field("Nível de cuidado", h("input", { name: "care_level", value: p.care_level || "" })),
       field("Situação", h("select", { name: "status" }, ["active", "paused", "discharged"].map((s) => h("option", { value: s, selected: s === p.status }, { active: "Ativo", paused: "Pausado", discharged: "Alta" }[s])))),
       IS_ADMIN && !cleaning ? field("Valor por hora cobrado da família (R$)", h("input", { name: "billing_hourly_cents", "data-type": "money", inputmode: "decimal", placeholder: "ex.: 45,00", value: reais(p.billing_hourly_cents) })) : null,
+      IS_ADMIN && !cleaning ? field("Valor por hora de companhia (R$; vazio = R$ 40,00)", h("input", { name: "billing_companion_cents", "data-type": "money", inputmode: "decimal", placeholder: "40,00", value: reais(p.billing_companion_cents) })) : null,
       IS_ADMIN && cleaning ? field("Valor por visita cobrado do cliente (R$)", h("input", { name: "billing_visit_cents", "data-type": "money", inputmode: "decimal", placeholder: "ex.: 150,00", value: reais(p.billing_visit_cents) })) : null,
       h("label", { class: "hc-field hc-full" }, h("span", {}, cleaning ? "Observações da casa (acesso, materiais, animais)" : "Observações de cuidado"), h("textarea", { name: "notes" }, p.notes || "")),
       h("button", { class: "hc-btn", type: "submit" }, "Salvar"));
@@ -569,6 +574,7 @@
       field("Tipo da chave Pix", h("select", { name: "pix_key_type" }, h("option", { value: "" }, "—"), ["CPF", "CNPJ", "EMAIL", "PHONE", "EVP"].map((t) => h("option", { value: t, selected: t === c.pix_key_type }, t)))),
       field("Chave Pix", h("input", { name: "pix_key", value: c.pix_key || "" })),
       h("label", { class: "hc-check" }, h("input", { type: "checkbox", name: "active", checked: c.active }), "Ativo para escala"),
+      c.category === "diarista" ? null : h("label", { class: "hc-check" }, h("input", { type: "checkbox", name: "does_companion", checked: c.does_companion }), "Faz visitas de companhia"),
       IS_ADMIN ? h("button", { class: "hc-btn", type: "submit" }, "Salvar") : null);
     edit.addEventListener("submit", (e) => {
       e.preventDefault();
