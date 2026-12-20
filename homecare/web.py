@@ -14,6 +14,7 @@ from heroku_app import get_db
 from .auth import STAFF, load_user, start_session
 from .http import ApiError, csrf_guard
 from .lines import line_of_category
+from .nativo import demo_unlocked, is_app
 
 bp = Blueprint("web", __name__)
 DEMO_DOMAIN = "@homecare.test"
@@ -56,7 +57,7 @@ def login_page():
     if user and not request.args.get("login"):
         return redirect(home_for(user))
     google = current_app.extensions["google_login"].configured()
-    return render_template("entrar.html", google=google, demo=demo_mode(), error=request.args.get("login"),
+    return render_template("entrar.html", google=google, demo=demo_unlocked() or (demo_mode() and not is_app()), error=request.args.get("login"),
                            excluida=request.args.get("excluida") == "1")
 
 
@@ -107,7 +108,7 @@ def family_line(user_id: int) -> str:
 
 @bp.get("/entrar/demo")
 def demo_accounts():
-    if not demo_mode():
+    if not (demo_mode() or demo_unlocked()):
         abort(404)
     rows = get_db().query("SELECT id, role, name, email FROM users WHERE email LIKE %s AND status = 'active' "
                           "ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'coordinator' THEN 1 WHEN 'family' THEN 3 ELSE 2 END, name",
@@ -117,7 +118,7 @@ def demo_accounts():
 
 @bp.post("/entrar/demo/<int:uid>")
 def demo_login(uid: int):
-    if not demo_mode():
+    if not (demo_mode() or demo_unlocked()):
         abort(404)
     try:
         csrf_guard()
