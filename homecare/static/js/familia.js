@@ -21,7 +21,8 @@
 
   const routes = { hoje: today, idoso: patientTab, equipe: teamTab, pagamentos: payTab,
                    entrevista: (pid) => interview(pid, false), "editar-perfil": (pid) => interview(pid, true),
-                   profissional: caregiverPage, companhia: companionPage, "pedir-companhia": companionForm };
+                   profissional: caregiverPage, companhia: companionPage, "pedir-companhia": companionForm,
+                   agenda: agendaTab, "plantao-extra": extraForm, rotina: routineEditor };
 
   async function render() {
     let [name, arg] = location.hash.replace(/^#\//, "").split("/");
@@ -43,7 +44,8 @@
     }
     document.body.classList.toggle("hc-interviewing", name === "entrevista" || name === "editar-perfil");
     for (const a of document.querySelectorAll(".hc-tabbar a")) {
-      const tab = name === "profissional" ? "equipe" : name === "companhia" || name === "pedir-companhia" ? "hoje" : name;
+      const tab = name === "profissional" ? "equipe" : name === "companhia" || name === "pedir-companhia" ? "hoje"
+        : name === "plantao-extra" || name === "rotina" ? "agenda" : name;
       if (a.getAttribute("href") === `#/${tab}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
     clear(view, empty("Carregando…"));
@@ -248,6 +250,221 @@
     sync();
     clear(view, h("a", { class: "hc-linkbtn hc-backlink", href: "#/companhia" }, "← Companhia"),
       h("h1", {}, "Pedir companhia"), h("p", { class: "hc-muted" }, `Para ${shortName(c.patient_name)}. O que vai ser?`), form);
+  }
+
+  /* --------------------------------------------------------------------------------------------- Agenda */
+  // A família cuida da agenda: vê as próximas duas semanas, pede plantão extra, cancela com 48h e muda a rotina.
+  // A Dona Claudia convida quem está livre e perto; a coordenação só entra no que é crítico.
+  const AG_STATUS = { open: "procurando", offered: "convidando", confirmed: "confirmado", in_progress: "agora",
+                      completed: "feito", approved: "feito", paid: "feito", disputed: "em revisão" };
+  const AG_DOT = { open: "offered", offered: "offered", confirmed: "confirmed", in_progress: "in_progress",
+                   completed: "completed", approved: "completed", paid: "completed", disputed: "disputed" };
+  const WEEK = ["", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
+  const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const toMin = (t) => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
+  let agendaData = null;
+
+  async function hourly(pid) {
+    try {
+      const b = await get("/api/v1/family/billing");
+      return (b.patients.find((x) => x.patient_id === pid) || {}).hourly_cents || null;
+    } catch (_) { return null; }
+  }
+
+  async function agendaTab() {
+    agendaData = await get("/api/v1/family/agenda");
+    const list = agendaData.patients.filter((a) => a.line !== "cleaning");
+    const parts = [h("h1", {}, "Agenda")];
+    for (const a of list) {
+      if (list.length > 1) parts.push(h("h2", {}, shortName(a.patient_name)));
+      parts.push(a.enabled
+        ? h("div", { class: "hc-purposes hc-ag-actions" },
+            h("a", { class: "hc-purpose", href: `#/plantao-extra/${a.patient_id}` },
+              h("span", { class: "hc-purpose-ic" }, icon("plus")), h("strong", {}, "Plantão extra"), h("small", {}, "Um dia a mais")),
+            h("a", { class: "hc-purpose", href: `#/rotina/${a.patient_id}` },
+              h("span", { class: "hc-purpose-ic" }, icon("repeat")), h("strong", {}, "Rotina da semana"), h("small", {}, routineLine(a.routine))))
+        : h("section", { class: "hc-card hc-quiet" }, meta("lock", "A coordenação cuida desta agenda.")));
+      parts.push(...agendaDays(a));
+    }
+    if (!list.length) parts.push(empty("Na limpeza, a central marca as visitas."));
+    parts.push(h("details", {}, h("summary", {}, icon("help"), h("span", {}, "O que fica com a coordenação")),
+      h("ul", { class: "hc-comp-facts" },
+        h("li", {}, icon("clock"), h("span", {}, `Mudança a menos de ${agendaData.rules.cancel_notice_hours}h`)),
+        h("li", {}, icon("steth"), h("span", {}, "Técnico ou enfermeiro")),
+        h("li", {}, icon("alert"), h("span", {}, "Ninguém aceitou e está perto")),
+        h("li", {}, icon("shield"), h("span", {}, "Ocorrências")))));
+    clear(view, ...parts);
+  }
+
+  function routineLine(r) {
+    if (!r || !r.slots.length) return "Montar";
+    return `${hours(r.slots.reduce((t, s) => t + s.duration_minutes * s.headcount, 0))} por semana`;
+  }
+
+  function agendaDays(a) {
+    if (!a.shifts.length) return [h("p", { class: "hc-meta hc-muted" }, icon("calendar"), h("span", {}, "Nada marcado nas próximas duas semanas."))];
+    const byDay = new Map();
+    for (const s of a.shifts) {
+      const k = HC.localDate(new Date(s.starts_at));
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k).push(s);
+    }
+    const out = [];
+    for (const list of byDay.values()) {
+      out.push(h("h2", { class: "hc-ag-day" }, HC.day(list[0].starts_at)));
+      out.push(h("ul", { class: "hc-rows" }, list.map((s) => h("li", {}, agendaRow(s)))));
+    }
+    return out;
+  }
+
+  function agendaRow(s) {
+    const lead = s.caregiver
+      ? h("a", { href: `#/profissional/${s.caregiver.id}`, "aria-label": `Perfil de ${s.caregiver.name}` }, avatar(s.caregiver, "sm"))
+      : h("span", { class: "hc-purpose-ic is-sm" }, icon(s.kind === "companhia" ? "care" : "clock"));
+    const title = s.caregiver ? s.caregiver.name.split(" ")[0] : s.kind === "companhia" ? s.purpose_label
+      : s.category === "cuidador" ? "Plantão" : "Enfermagem";
+    const tag = s.kind === "extra" ? "extra" : s.kind === "companhia" ? "companhia" : null;
+    const state = s.central ? chip("offered", "coordenação cuidando")
+      : s.status === "confirmed" ? null : chip(AG_DOT[s.status] || "offered", AG_STATUS[s.status] || s.status);
+    let cancelBtn = null;
+    if (s.can_cancel) {
+      // Dois toques: "Cancelar" e depois "Confirmar".
+      cancelBtn = h("button", { class: "hc-linkbtn", type: "button" }, "Cancelar");
+      cancelBtn.addEventListener("click", (e) => {
+        if (cancelBtn.dataset.sure !== "1") {
+          cancelBtn.dataset.sure = "1";
+          cancelBtn.textContent = "Confirmar cancelamento";
+          return;
+        }
+        act(e.currentTarget, () => post(`/api/v1/family/shifts/${s.id}/cancel`).then(() => { overview = null; agendaTab(); }), "Plantão cancelado");
+      });
+    }
+    return h("div", { class: "hc-rowlink hc-comp" }, lead,
+      h("span", {}, h("strong", {}, title), tag ? h("span", { class: "hc-chip hc-chip-mist" }, tag) : null, state ? " " : null, state,
+        h("small", {}, `${time(s.starts_at)}–${time(s.ends_at)} · ${hours(Math.round((new Date(s.ends_at) - new Date(s.starts_at)) / 60000))}`)),
+      cancelBtn);
+  }
+
+  async function extraForm(pid) {
+    agendaData = agendaData || await get("/api/v1/family/agenda");
+    const a = agendaData.patients.find((x) => x.patient_id === pid) || agendaData.patients[0];
+    if (!a || !a.enabled) { location.hash = "#/agenda"; return; }
+    const price = await hourly(a.patient_id);
+    const in2 = HC.localDate(new Date(Date.now() + 2 * 86400000));
+    const day = h("input", { type: "date", name: "date", required: "", min: HC.localDate(new Date(Date.now() + 86400000)), value: in2 });
+    const start = h("input", { type: "time", name: "start", required: "", step: "1800", value: "08:00" });
+    const dur = h("select", { name: "minutes" }, agendaData.rules.extra_durations.map((m) => h("option", { value: String(m) }, hours(m))));
+    dur.value = "360";
+    const note = h("textarea", { name: "note", rows: "2", maxlength: "300", placeholder: "Ex.: vou viajar no fim de semana" });
+    const cost = h("p", { class: "hc-meta" }, icon("wallet"), h("span"));
+    const send = h("button", { class: "hc-btn hc-block", type: "submit" }, icon("check"), "Pedir plantão");
+    const sync = () => {
+      const m = parseInt(dur.value, 10);
+      const end = hhmm(toMin(start.value || "08:00") + m);
+      cost.lastChild.textContent = price ? `Até ${end} · ${money(price * m / 60)}` : `Até ${end}`;
+    };
+    dur.addEventListener("change", sync);
+    start.addEventListener("change", sync);
+    const form = h("form", { class: "hc-stack" },
+      HC.field("Dia", day), HC.field("Começa", start), HC.field("Duração", dur), HC.field("Recado (opcional)", note), cost, send);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      act(send, async () => {
+        const s = await post(`/api/v1/family/patients/${a.patient_id}/shifts`,
+          { date: day.value, start: start.value, minutes: parseInt(dur.value, 10), note: note.value.trim() || null });
+        toast(s.status === "offered" ? "Pedido feito. A Dona Claudia já convidou alguém." : "Pedido feito. A coordenação vai escalar alguém.");
+        overview = null;
+        location.hash = "#/agenda";
+      });
+    });
+    sync();
+    clear(view, h("a", { class: "hc-linkbtn hc-backlink", href: "#/agenda" }, "← Agenda"),
+      h("h1", {}, "Plantão extra"),
+      h("p", { class: "hc-muted" }, `Para ${shortName(a.patient_name)}, com ${agendaData.rules.extra_notice_hours}h de antecedência.`), form);
+  }
+
+  async function routineEditor(pid) {
+    agendaData = agendaData || await get("/api/v1/family/agenda");
+    const a = agendaData.patients.find((x) => x.patient_id === pid) || agendaData.patients[0];
+    if (!a || !a.enabled) { location.hash = "#/agenda"; return; }
+    const r = a.routine, rules = agendaData.rules;
+    const price = await hourly(a.patient_id);
+    const locked = r.slots.filter((s) => s.locked);
+    let slots = r.slots.filter((s) => !s.locked).map((s) => ({ weekday: s.weekday, start: toMin(s.start),
+      duration_minutes: s.duration_minutes, preferred: s.preferred ? s.preferred.id : null }));
+
+    const starts = [];
+    for (let m = 0; m < 1440; m += 30) starts.push(m);
+    const durs = [];
+    for (let m = rules.routine_min; m <= rules.routine_max; m += 30) durs.push(m);
+    const select = (label, opts, value, onchange) => {
+      const el = h("select", { "aria-label": label }, opts.map(([v, t]) => h("option", { value: String(v) }, t)));
+      el.value = String(value ?? "");
+      el.addEventListener("change", () => onchange(el.value));
+      return el;
+    };
+
+    const daysBox = h("div", { class: "hc-stack" });
+    const total = h("p", { class: "hc-meta" }, icon("clock"), h("span"));
+    function sum() {
+      const m = slots.reduce((t, s) => t + s.duration_minutes, 0) + locked.reduce((t, s) => t + s.duration_minutes * s.headcount, 0);
+      total.lastChild.textContent = price ? `${hours(m)} por semana · cerca de ${money(price * slots.reduce((t, s) => t + s.duration_minutes, 0) / 60)} de cuidador`
+        : `${hours(m)} por semana`;
+    }
+    function draw() {
+      const blocks = [];
+      for (let d = 1; d <= 7; d++) {
+        const mine = slots.filter((s) => s.weekday === d).sort((x, y) => x.start - y.start);
+        const fixed = locked.filter((s) => s.weekday === d);
+        const rows = [
+          ...fixed.map((s) => h("li", { class: "hc-ag-slot is-locked" }, icon("lock"),
+            h("span", {}, `${s.start}–${hhmm(toMin(s.start) + s.duration_minutes)} · ${CATEGORY[s.category] || s.category}`,
+              h("small", {}, "Muda com a coordenação")))),
+          ...mine.map((s) => h("li", { class: "hc-ag-slot" },
+            select("Começa", starts.map((m) => [m, hhmm(m)]), s.start, (v) => { s.start = parseInt(v, 10); sum(); }),
+            select("Duração", durs.map((m) => [m, hours(m)]), s.duration_minutes, (v) => { s.duration_minutes = parseInt(v, 10); sum(); }),
+            select("Quem vai", [["", "Quem estiver livre"], ...a.team.map((t) => [t.id, t.name.split(" ")[0]])], s.preferred,
+              (v) => { s.preferred = v ? parseInt(v, 10) : null; }),
+            h("button", { class: "hc-iconbtn", type: "button", "aria-label": `Tirar plantão de ${WEEK[d]}`,
+              onclick: () => { slots = slots.filter((x) => x !== s); draw(); } }, icon("x")))),
+        ];
+        const add = h("button", { class: "hc-linkbtn", type: "button" }, icon("plus"), mine.length || fixed.length ? "Outro horário" : "Adicionar");
+        add.addEventListener("click", () => {
+          const last = mine[mine.length - 1];
+          slots.push(last ? { weekday: d, start: Math.min(last.start + last.duration_minutes, 1410), duration_minutes: last.duration_minutes, preferred: null }
+            : { weekday: d, start: 480, duration_minutes: 480, preferred: null });
+          draw();
+        });
+        blocks.push(h("section", { class: "hc-ag-weekday" }, h("h2", {}, WEEK[d]),
+          rows.length ? h("ul", { class: "hc-ag-slots" }, rows) : h("p", { class: "hc-small hc-muted" }, "Sem plantão"), add));
+      }
+      daysBox.replaceChildren(...blocks);
+      sum();
+    }
+    const from = h("input", { type: "date", name: "valid_from", required: "", min: r.first_change_day, value: r.first_change_day });
+    const save = h("button", { class: "hc-btn hc-block", type: "submit" }, icon("check"), "Salvar rotina");
+    const form = h("form", { class: "hc-stack" }, daysBox, HC.field("Começa a valer em", from), total, save,
+      h("details", {}, h("summary", {}, icon("help"), h("span", {}, "Como funciona")),
+        h("ul", { class: "hc-comp-facts" },
+          h("li", {}, icon("calendar"), h("span", {}, `Vale a partir de ${rules.routine_notice_days} dias`)),
+          h("li", {}, icon("people"), h("span", {}, "Horário igual fica com a mesma pessoa")),
+          h("li", {}, icon("chat"), h("span", {}, "Horário novo: a Dona Claudia convida")),
+          h("li", {}, icon("note"), h("span", {}, "Quem perdeu um plantão é avisado")))));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      act(save, async () => {
+        const res = await put(`/api/v1/family/patients/${a.patient_id}/routine`, { valid_from: from.value,
+          slots: slots.map((s) => ({ weekday: s.weekday, start: hhmm(s.start), duration_minutes: s.duration_minutes,
+                                     preferred_caregiver_id: s.preferred })) });
+        toast(`Rotina nova a partir de ${date(res.valid_from)}.${res.offered ? ` ${res.offered} convite${res.offered > 1 ? "s" : ""} enviado${res.offered > 1 ? "s" : ""}.` : ""}`);
+        agendaData = null;
+        overview = null;
+        location.hash = "#/agenda";
+      });
+    });
+    draw();
+    clear(view, h("a", { class: "hc-linkbtn hc-backlink", href: "#/agenda" }, "← Agenda"),
+      h("h1", {}, "Rotina da semana"), h("p", { class: "hc-muted" }, shortName(a.patient_name)), form);
   }
 
   /* ------------------------------------------------------------------------------------- Perfil do idoso */

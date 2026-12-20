@@ -8,6 +8,7 @@
 <main class="hc-app" id="view" data-line="{{ line }}" data-uid="{{ user.id }}" data-name="{{ user.name }}"></main>
 <nav class="hc-tabbar" aria-label="Seções">
   <a href="#/hoje" data-icon="home">Hoje</a>
+  {% if line != 'cleaning' %}<a href="#/agenda" data-icon="calendar">Agenda</a>{% endif %}
   <a href="#/idoso" data-icon="heart" id="tab-idoso">{{ 'Casa' if line == 'cleaning' else 'Perfil' }}</a>
   <a href="#/equipe" data-icon="people">Equipe</a>
   <a href="#/pagamentos" data-icon="wallet">Pagar</a>

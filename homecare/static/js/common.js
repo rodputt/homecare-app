@@ -150,6 +150,9 @@ const HC = (() => {
   /* Ícones de traço fino (24 x 24, traço 1.6, sem cor: herdam a do texto), no estilo do I'm AFK.
      Ícone nunca vem sozinho quando a ação não é óbvia: vai com uma palavra, ou com aria-label. */
   const ICONS = {
+    plus: ["M12 5v14", "M5 12h14"],
+    lock: ["M7 11V8a5 5 0 0 1 10 0v3", "M5 11h14v10H5z"],
+    repeat: ["M17 2l4 4-4 4", "M3 11V9a3 3 0 0 1 3-3h15", "M7 22l-4-4 4-4", "M21 13v2a3 3 0 0 1-3 3H3"],
     home: ["M3 10.5 12 3l9 7.5", "M5 9v12h14V9", "M10 21v-6h4v6"],
     calendar: ["M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M3 10h18", "M8 3v4", "M16 3v4"],
     wallet: ["M5 6h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z", "M3 10h18", "M15.5 15h2"],

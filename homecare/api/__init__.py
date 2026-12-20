@@ -32,4 +32,4 @@ def _not_allowed(_exc):
     return jsonify({"error": "método não permitido"}), 405
 
 
-from . import analytics, billing, care, companion, family, location, messaging, payroll, people, plans, profile, schedule  # noqa: E402,F401  (registram as rotas)
+from . import agenda, analytics, billing, care, companion, family, location, messaging, payroll, people, plans, profile, schedule  # noqa: E402,F401  (registram as rotas)

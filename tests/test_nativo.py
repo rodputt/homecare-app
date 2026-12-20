@@ -125,11 +125,11 @@ def test_tabs_by_role_and_service_line(app, api, db, team):
     db.query("UPDATE patients SET name = 'Dona Lúcia Fernandes' WHERE id = %s", (team["pid"],))
     rita = db.query("INSERT INTO users (agency_id, role, name, email, status) SELECT agency_id, 'family', 'Rita', "
                     "'rita.abas@example.com', 'active' FROM patients WHERE id = %s RETURNING id", (team["pid"],))[0]["id"]
-    assert [t["title"] for t in _tabs(api, rita)["tabs"]] == ["Hoje", "Perfil", "Equipe", "Pagar"]   # ainda sem idoso
+    assert [t["title"] for t in _tabs(api, rita)["tabs"]] == ["Hoje", "Agenda", "Perfil", "Equipe", "Pagar"]   # ainda sem idoso
     db.query("INSERT INTO patient_contacts (patient_id, user_id, name) VALUES (%s, %s, 'Rita')", (team["pid"], rita))
     d = _tabs(api, rita)
-    assert d["role"] == "family" and [t["title"] for t in d["tabs"]] == ["Hoje", "Lúcia", "Equipe", "Pagar"]
-    assert [t["path"] for t in d["tabs"]] == ["/familia#/hoje", "/familia#/idoso", "/familia#/equipe", "/familia#/pagamentos"]
+    assert d["role"] == "family" and [t["title"] for t in d["tabs"]] == ["Hoje", "Agenda", "Lúcia", "Equipe", "Pagar"]
+    assert [t["path"] for t in d["tabs"]] == ["/familia#/hoje", "/familia#/agenda", "/familia#/idoso", "/familia#/equipe", "/familia#/pagamentos"]
     db.query("UPDATE patients SET service_line = 'cleaning' WHERE id = %s", (team["pid"],))
     assert _tabs(api, rita)["tabs"][1]["title"] == "Casa"
 
