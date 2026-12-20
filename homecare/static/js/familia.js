@@ -82,7 +82,7 @@
     if (!CLEANING) {
       const comp = await get("/api/v1/family/companion").catch(() => null);
       const next = comp && comp.patients.flatMap((c) => c.upcoming)[0];
-      parts.splice(2, 0, h("a", { class: "hc-nudge", href: "#/companhia" }, h("span", { class: "hc-purpose-ic is-sm" }, icon("care")),
+      parts.splice(2, 0, h("a", { class: "hc-nudge", href: "#/companhia" }, icon("care"),
         h("span", {}, h("strong", {}, "Companhia"), h("small", {}, next
           ? `${next.purpose_label} · ${dayTime(next.starts_at)}`
           : "Conversa, consulta, mercado")), icon("arrow")));
