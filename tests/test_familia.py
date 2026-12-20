@@ -143,3 +143,22 @@ def test_billing_area_month_preview_invoice_detail_and_payer(api, db, team, bill
                      "RETURNING id", (pid,))[0]["id"]
     db.query("UPDATE invoices SET patient_id = %s", (outro,))
     assert api.get(f"/family/invoices/{inv}").status_code == 404
+
+
+def test_staff_pages_work_with_elder_photo(api, db, team, agency):
+    """A foto do idoso (bytes) não pode quebrar a lista de clientes, a ficha nem a edição (audit_log)."""
+    pid = team["pid"]
+    rita = _family(db, pid)
+    api.login(rita)
+    r = api.c.post(f"/api/v1/family/patients/{pid}/photo", data={"photo": (io.BytesIO(_jpeg()), "f.jpg")},
+                   content_type="multipart/form-data", headers={"Origin": "http://localhost"})
+    assert r.status_code == 201
+    api.login(agency["admin_id"])
+    lst = api.get("/patients")
+    assert lst.status_code == 200 and lst.json[0]["photo_url"] and "photo" not in lst.json[0]
+    assert api.get(f"/patients/{pid}").status_code == 200
+    assert api.patch(f"/patients/{pid}", {"notes": "ok"}).status_code == 200
+    coord = db.query("INSERT INTO users (agency_id, role, name, email, status) VALUES (%s, 'coordinator', 'Coord', "
+                     "'coord@example.com', 'active') RETURNING id", (agency["id"],))[0]["id"]
+    api.login(coord)
+    assert api.get("/patients").status_code == 200

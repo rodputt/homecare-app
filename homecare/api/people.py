@@ -282,11 +282,20 @@ def _patient_fields(f: Fields, *, creating: bool) -> None:
         f.integer("billing_visit_cents", lo=0, hi=100_000_00)
 
 
+def _public(row: dict) -> dict:
+    """A foto do idoso (bytes) não vai no JSON nem no audit_log: vira o endereço dela."""
+    from ..elder import photo_url
+    row.pop("photo", None)
+    row["photo_url"] = photo_url(row)
+    return row
+
+
 def _get_patient(cur: Any, agency_id: int, pid: int) -> dict:
     cur.execute("SELECT * FROM patients WHERE id = %s AND agency_id = %s", (pid, agency_id))
     row = cur.fetchone()
     if row is None:
         raise not_found("idoso")
+    _public(row)
     cur.execute("SELECT id, name, phone, relation, is_responsible, receives_daily_summary, consent_at, "
                 "cpf_cnpj, email, is_payer FROM patient_contacts WHERE patient_id = %s "
                 "ORDER BY is_payer DESC, is_responsible DESC, id", (pid,))
@@ -303,7 +312,7 @@ def list_patients():
         raise ApiError(422, "line deve ser care ou cleaning")
     rows = get_db().query("SELECT * FROM patients WHERE agency_id = %s AND (%s::text IS NULL OR service_line = %s) "
                           "ORDER BY status, name", (current()["agency_id"], line, line))
-    return jsonify(to_json(rows))
+    return jsonify(to_json([_public(r) for r in rows]))
 
 
 @api.post("/patients")
