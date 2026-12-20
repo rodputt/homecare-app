@@ -23,7 +23,9 @@ def test_identity_has_no_errors():
 
 def test_pages_redirect_by_role(app, api, db, agency):
     anon = app.test_client()
-    assert anon.get("/").location.endswith("/entrar")
+    landing = anon.get("/")
+    assert landing.status_code == 200 and "A casa continua sua." in landing.get_data(as_text=True)
+    assert anon.get("/", headers={"User-Agent": "Mozilla/5.0 EcaApp-iOS/1.0.0"}).location.endswith("/entrar")
     assert anon.get("/painel").location.endswith("/entrar")
     r = anon.get("/entrar")
     assert r.status_code == 200 and "Receber código" in r.get_data(as_text=True)
