@@ -182,6 +182,8 @@ const HC = (() => {
     moon: ["M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"],
     car: ["M4 16.5V12l2-5h12l2 5v4.5z", "M4 12h16", "M7.5 19v-2.5", "M16.5 19v-2.5", "M7 14.3h.1", "M17 14.3h.1"],
     edit: ["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"],
+    food: ["M7 3v18", "M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3", "M17 21V3c-2 1.2-3 3.5-3 7v3h3"],
+    walk: ["M13 4.5a1.5 1.5 0 1 1 0-.1", "M10 21l2-6 2.5 2.5V21", "M8 12l2.5-4 3 1.5 2 3", "M10.5 8 9 15"],
   };
   const SVG = "http://www.w3.org/2000/svg";
   function icon(name, cls = "") {
@@ -227,6 +229,102 @@ const HC = (() => {
       ...actions);
   }
 
+  /* ---------------------------------------------------------------- telas de perfil (20/12/2026)
+     Uma leitura de cima para baixo: quem é (foto grande e nome), quando você vai (cartão em destaque),
+     o que pede atenção (bloco com barra lateral e frases em negrito), o que fazer (lista com check),
+     e por último o que ajuda na conversa. Cada bloco é um painel com título pequeno e ícone. */
+  const ATTN_ICON = { saude: "heart", comida: "food", mobilidade: "walk", preferencia: "user", atencao: "alert", produtos: "spark" };
+  const ATTN_KIND = { saude: "Saúde", comida: "Comida", mobilidade: "Mobilidade", preferencia: "Banho e troca", atencao: "Cuidado", produtos: "Produtos" };
+  function panel(title, ic, cls, ...body) {
+    return h("section", { class: `hc-panel ${cls || ""}`.trim() },
+      h("h2", { class: "hc-panel-title" }, icon(ic), h("span", {}, title)), ...body);
+  }
+  const rowsList = (items) => h("ul", { class: "hc-attn" }, items.map((it) =>
+    h("li", {}, h("span", { class: "hc-attn-ic" }, icon(it.icon || "check")),
+      h("span", {}, h("strong", {}, it.label), it.kind ? h("small", {}, it.kind) : null))));
+  const checkList = (items) => h("ul", { class: "hc-checks" }, items.map((t) => h("li", {}, icon("check"), h("span", {}, t))));
+  const chipsOf = (items) => h("ul", { class: "hc-chips" }, items.map((t) => h("li", { class: "hc-chip hc-chip-mist" }, t)));
+  function hero(c, sub, chips) {
+    return h("header", { class: "hc-hero" }, avatar(c, "xl"), h("h1", {}, c.name),
+      sub ? h("p", { class: "hc-hero-sub" }, sub) : null,
+      chips && chips.length ? h("div", { class: "hc-chips hc-hero-chips" }, chips) : null);
+  }
+  function nextCard(label, at, lines) {
+    return h("section", { class: "hc-nextcard" }, h("span", { class: "hc-nextcard-label" }, label),
+      at ? h("strong", { class: "hc-nextcard-when" }, dayTime(at)) : null, ...lines.filter(Boolean));
+  }
+
+  /* Perfil do idoso ou da casa (resposta de elder.card). x: care_level, next_at, address, done, tasks,
+     forCaregiver (fala "você"), actions (botões no fim). */
+  function elderView(c, x = {}) {
+    const casa = c.line === "cleaning";
+    const fact = (id) => (c.facts.find((f) => f.id === id) || {}).text;
+    const group = (id) => (c.groups.find((g) => g.id === id) || {}).items || [];
+    const out = [];
+    const call = fact("chamar");
+    const small = ["tipo", "quartos", "banheiros"].map(fact).filter(Boolean);
+    out.push(hero(c, call ? `Gosta de ser chamad${/^dona |^sra/i.test(c.name) ? "a" : /^seu |^sr/i.test(c.name) ? "o" : "o(a)"} de ${call}` : small.join(" · "),
+      [x.care_level && !casa ? h("span", { class: "hc-chip hc-chip-mist" }, icon("shield"), x.care_level) : null].filter(Boolean)));
+    if (x.forCaregiver && (x.next_at || x.done)) {
+      out.push(nextCard(casa ? "Sua próxima visita" : "Seu próximo plantão", x.next_at, [
+        x.address ? h("a", { class: "hc-nextcard-line", href: `https://maps.apple.com/?q=${encodeURIComponent(x.address)}`, target: "_blank", rel: "noopener" }, icon("pin"), h("span", {}, x.address)) : null,
+        x.done ? h("span", { class: "hc-nextcard-line" }, icon("check"), h("span", {}, `Você já foi ${x.done} ${x.done === 1 ? "vez" : "vezes"}`)) : null]));
+    }
+    // Atenção: saúde, mobilidade, comida, preferência e a casa (animal, fumante, escada...).
+    const attn = [];
+    for (const t of group("saude")) attn.push({ label: t, kind: ATTN_KIND.saude, icon: ATTN_ICON.saude });
+    for (const id of ["mobilidade", "preferencia", "produtos"]) if (fact(id)) attn.push({ label: fact(id), kind: ATTN_KIND[id], icon: ATTN_ICON[id] });
+    for (const t of group("comida")) if (t !== "Come de tudo") attn.push({ label: t, kind: ATTN_KIND.comida, icon: ATTN_ICON.comida });
+    for (const t of group("atencao")) attn.push({ label: t, kind: ATTN_KIND.atencao, icon: ATTN_ICON.atencao });
+    for (const b of c.badges) attn.push({ label: b.label, kind: "Casa", icon: b.icon || "home" });
+    if (attn.length) out.push(panel("Atenção", "alert", "hc-panel-attn", rowsList(attn)));
+    const help = casa ? group("prioridades") : group("ajuda");
+    if (help.length) out.push(panel(casa ? "Na visita" : "Precisa de ajuda com", "check", "", checkList(help)));
+    if (c.bio) out.push(panel(casa ? "Recado" : "Quem é", "note", "", h("p", { class: "hc-panel-text" }, c.bio)));
+    const talk = [...group("jeito"), ...group("gostos")];
+    if (talk.length) {
+      out.push(panel("Para puxar conversa", "chat", "",
+        group("jeito").length ? h("div", { class: "hc-panel-sub" }, h("span", {}, "Jeito"), chipsOf(group("jeito"))) : null,
+        group("gostos").length ? h("div", { class: "hc-panel-sub" }, h("span", {}, "Gosta de"), chipsOf(group("gostos"))) : null));
+    }
+    if (!attn.length && !help.length && !c.bio && !talk.length) {
+      out.push(h("section", { class: "hc-card hc-quiet" }, meta("note", casa ? "O cliente ainda não contou como é a casa." : "A família ainda não contou sobre esta pessoa.")));
+    }
+    if (x.tasks && x.tasks.length) {
+      out.push(panel("Rotina", "list", "", h("ol", { class: "hc-routine" }, x.tasks.map((t) =>
+        h("li", {}, h("span", { class: "hc-routine-time" }, t.time || "—"),
+          h("span", {}, t.title, t.required ? null : h("small", {}, " opcional")))))));
+    }
+    if (x.actions) out.push(...x.actions);
+    return h("div", { class: "hc-profile-page" }, ...out);
+  }
+
+  /* Perfil do profissional visto pela família (profile.card + "with" da API da família). */
+  function proView(c, withs = [], x = {}) {
+    const out = [];
+    const exp = c.facts.find((f) => f.id === "experiencia");
+    out.push(hero(c, null, [h("span", { class: "hc-chip hc-chip-mist" }, CATEGORY[c.category] || c.category),
+      exp ? h("span", { class: "hc-chip hc-chip-mist" }, icon("star"), exp.text) : null].filter(Boolean)));
+    for (const w of withs) {
+      const who = x.many ? ` · ${w.patient_name.split(" ").slice(0, 2).join(" ")}` : "";
+      if (w.here || w.next_at || w.done) {
+        out.push(nextCard(w.here ? `Na casa agora${who}` : `Próximo plantão${who}`, w.here ? null : w.next_at, [
+          w.done ? h("span", { class: "hc-nextcard-line" }, icon("check"), h("span", {}, `Já ${x.casa ? "veio" : "cuidou"} ${w.done} ${w.done === 1 ? "vez" : "vezes"}`)) : null]));
+      }
+      if (w.matches.length) {
+        out.push(panel(`Combina com ${x.casa ? "a casa" : w.patient_name.split(" ").slice(0, 2).join(" ")}`, "spark", "hc-panel-match", checkList(w.matches)));
+      }
+    }
+    if (c.bio) out.push(panel("Apresentação", "note", "", h("p", { class: "hc-panel-text" }, c.bio)));
+    if (c.badges.length) out.push(panel("Também", "badge", "", rowsList(c.badges.map((b) => ({ label: b.label, icon: b.icon || "check" })))));
+    const groups = c.groups.filter((g) => g.items.length);
+    if (groups.length) {
+      out.push(panel("Experiência", "star", "", ...groups.map((g) => h("div", { class: "hc-panel-sub" }, h("span", {}, g.title), chipsOf(g.items)))));
+    }
+    if (!c.bio && !groups.length && !c.badges.length) out.push(h("p", { class: "hc-muted" }, "Perfil ainda não preenchido."));
+    return h("div", { class: "hc-profile-page" }, ...out);
+  }
+
   function field(label, input) { return h("label", { class: "hc-field" }, h("span", {}, label), input); }
 
   function formData(form) {
@@ -251,5 +349,5 @@ const HC = (() => {
 
   return { api, get, post, patch, put, del, h, clear, toast, act, time, day, date, dayTime, range, money, localDate,
            STATUS, CATEGORY, LINE, LINE_OF, speak, lineChip, WEEKDAYS, chip, field, formData, logout, TZ, icon, meta,
-           avatar, profileCard };
+           avatar, profileCard, elderView, proView };
 })();

@@ -129,20 +129,9 @@
      a rotina e o próximo plantão com ele. Abre pelo plantão, pelos convites, pelos próximos e pela agenda. */
   async function clientPage(pid) {
     const d = await get(`/api/v1/my/patients/${pid}`);
-    const c = d.card;
-    const casa = c.line === "cleaning";
-    clear(view, h("p", {}, h("button", { type: "button", class: "hc-linkbtn", onclick: () => (history.length > 1 ? history.back() : (location.hash = "#/hoje")) }, "← Voltar")),
-      c.done || c.bio || c.groups.length || c.facts.length ? profileCard(c)
-        : h("article", { class: "hc-profile" }, h("header", { class: "hc-profile-head" }, avatar(c, "lg"), h("div", {}, h("h2", {}, c.name))),
-            h("p", { class: "hc-muted" }, casa ? "O cliente ainda não contou como é a casa." : "A família ainda não contou sobre esta pessoa.")),
-      h("div", { class: "hc-metas" },
-        d.care_level && !casa ? meta("shield", d.care_level) : null,
-        d.next_with_me ? meta("calendar", `${casa ? "Sua próxima visita" : "Seu próximo plantão"}: ${dayTime(d.next_with_me)}`) : null,
-        d.done_with_me ? meta("check", `Você já foi ${d.done_with_me} ${d.done_with_me === 1 ? "vez" : "vezes"}`) : null,
-        d.address ? meta("pin", d.address) : null),
-      d.tasks.length ? h("section", { class: "hc-profile-group" }, h("h3", { class: "hc-meta" }, icon("list"), h("span", {}, "Rotina")),
-        h("ul", { class: "hc-agenda" }, d.tasks.map((t) => h("li", {}, h("span", { class: "hc-day" }, t.time || ""),
-          h("span", {}, t.title, t.required ? "" : h("span", { class: "hc-muted" }, " (opcional)")))))) : null);
+    clear(view, h("button", { type: "button", class: "hc-linkbtn hc-backlink", onclick: () => (history.length > 1 ? history.back() : (location.hash = "#/hoje")) }, "← Voltar"),
+      HC.elderView(d.card, { forCaregiver: true, care_level: d.care_level, next_at: d.next_with_me, address: d.address,
+                             done: d.done_with_me, tasks: d.tasks }));
   }
   const profileLink = (pid, name) => h("a", { class: "hc-linkbtn hc-meta", href: `#/cliente/${pid}` }, icon("heart"), h("span", {}, `Perfil ${name.startsWith("Casa") || name.startsWith("Apto") ? "da casa" : "de " + name.split(" ").slice(0, 2).join(" ")}`));
 

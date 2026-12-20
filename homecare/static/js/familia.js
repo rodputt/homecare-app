@@ -134,15 +134,11 @@
     const parts = [];
     for (const p of overview.patients) {
       const d = await get(`/api/v1/family/patients/${p.id}/profile`);
-      const card = profileCard(d.card,
-        h("a", { class: `hc-btn ${d.done ? "hc-ghost " : ""}hc-block`, href: `#/${d.done ? "editar-perfil" : "entrevista"}/${p.id}` },
-          icon(d.done ? "edit" : "chat"), d.done ? "Editar perfil" : CLEANING ? "Contar como é a casa" : `Contar quem é ${shortName(p.name)}`));
-      parts.push(card);
-      if (p.care_level && !CLEANING) parts.push(h("div", { class: "hc-metas" }, meta("shield", `Cuidado: ${p.care_level}`)));
-      if (d.done) {
-        parts.push(h("details", {}, h("summary", {}, icon("help"), h("span", {}, "Quem vê este perfil")),
-          h("p", { class: "hc-small hc-muted" }, CLEANING ? "A coordenação e a diarista que vai à casa." : "A coordenação e os profissionais com plantão marcado. Eles leem antes de chegar.")));
-      }
+      const edit = h("a", { class: `hc-btn ${d.done ? "hc-ghost " : ""}hc-block`, href: `#/${d.done ? "editar-perfil" : "entrevista"}/${p.id}` },
+        icon(d.done ? "edit" : "chat"), d.done ? "Editar perfil" : CLEANING ? "Contar como é a casa" : `Contar quem é ${shortName(p.name)}`);
+      parts.push(HC.elderView(d.card, { care_level: p.care_level,
+        actions: [edit, d.done ? h("details", {}, h("summary", {}, icon("help"), h("span", {}, "Quem vê este perfil")),
+          h("p", { class: "hc-small hc-muted" }, CLEANING ? "A coordenação e a diarista que vai à casa." : "A coordenação e os profissionais com plantão marcado. Eles leem antes de chegar.")) : null].filter(Boolean) }));
     }
     clear(view, ...parts);
   }
@@ -178,20 +174,8 @@
      o que combina, quando ele vem e quantas vezes já veio. */
   async function caregiverPage(cid) {
     const d = await get(`/api/v1/family/caregivers/${cid}`);
-    const parts = [h("p", {}, h("a", { class: "hc-linkbtn", href: "#/equipe" }, "← Equipe")), profileCard(d.card)];
-    for (const w of d.with) {
-      const many = d.with.length > 1;
-      parts.push(h("div", { class: "hc-metas" },
-        w.here ? meta("home", `Na casa agora${many ? ` · ${shortName(w.patient_name)}` : ""}`)
-          : w.next_at ? meta("calendar", `Próximo: ${dayTime(w.next_at)}${many ? ` · ${shortName(w.patient_name)}` : ""}`) : null,
-        w.done ? meta("check", `Já ${CLEANING ? "veio" : "cuidou"} ${w.done} ${w.done === 1 ? "vez" : "vezes"}${many ? ` · ${shortName(w.patient_name)}` : ""}`) : null));
-      if (w.matches.length) {
-        parts.push(h("section", { class: "hc-profile-group" },
-          h("h3", { class: "hc-meta" }, icon("spark"), h("span", {}, `Combina com ${CLEANING ? "a casa" : shortName(w.patient_name)}`)),
-          h("ul", { class: "hc-badges" }, w.matches.map((m) => h("li", {}, icon("check"), h("span", {}, m))))));
-      }
-    }
-    clear(view, ...parts);
+    clear(view, h("a", { class: "hc-linkbtn hc-backlink", href: "#/equipe" }, "← Equipe"),
+      HC.proView(d.card, d.with, { many: d.with.length > 1, casa: CLEANING }));
   }
 
   /* ------------------------------------------------------------------------------------------ Pagamentos */
