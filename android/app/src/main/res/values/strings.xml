@@ -10,6 +10,7 @@
     <string name="tab_agenda">Agenda</string>
     <string name="tab_earnings">Ganhos</string>
     <string name="tab_profile">Perfil</string>
-    <string name="tab_account">Conta</string>
+    <string name="tab_team">Equipe</string>
+    <string name="tab_pay">Pagar</string>
     <string name="location_off">Localização desligada para a Eça. Ligue nas configurações do celular.</string>
 </resources>

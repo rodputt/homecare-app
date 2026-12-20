@@ -7,7 +7,7 @@ o plantão. Conteúdo e visual saem com o deploy do site; build novo só quando 
 
 | Parte | Onde | Por quê |
 |---|---|---|
-| Abas: Hoje, Agenda, Ganhos, Perfil (profissional); Hoje, Conta (família ou cliente) | `MainActivity.kt` | Parece app; o site esconde as abas dele |
+| Barra de abas. A lista vem do site (`GET /app/abas`); o app guarda a última e tem uma reserva embutida | `MainActivity.kt`, `Tabs.kt` | Parece app; o site esconde as abas dele |
 | Localização durante o plantão, com o app em segundo plano | `ShiftService.kt` | Serviço em primeiro plano do tipo `location`, com a notificação "Plantão em andamento". Começa no check-in com o app aberto, então **não** pede `ACCESS_BACKGROUND_LOCATION` |
 | Localização das páginas (check-in) | `MainActivity.Chrome.onGeolocationPermissionsShowPrompt` | Pede a permissão do Android e responde à página |
 | Câmera e galeria nas anotações | `onShowFileChooser` + `FileProvider` | |
@@ -45,7 +45,7 @@ No Google Play, deixe o Google guardar a chave do app (Play App Signing, padrão
 |---|---|---|
 | Pacote | `com.somoseca.app` | Permanente depois do primeiro envio. O mesmo ID do iPhone. |
 | Nome | Eça | Na loja: Eça Home Care |
-| Versão | 1.0.0 (versionCode 1) | Suba o versionCode a cada envio |
+| Versão | 1.0.1 (versionCode 2) | Suba o versionCode a cada envio |
 | Android mínimo | 8.0 (API 26) | |
 | Alvo | API 36 | O Google exige o alvo recente para apps novos |
 
