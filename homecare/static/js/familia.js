@@ -20,7 +20,8 @@
   const load = async (fresh) => (overview = !fresh && overview ? overview : await get("/api/v1/family/overview"));
 
   const routes = { hoje: today, idoso: patientTab, equipe: teamTab, pagamentos: payTab,
-                   entrevista: (pid) => interview(pid, false), "editar-perfil": (pid) => interview(pid, true) };
+                   entrevista: (pid) => interview(pid, false), "editar-perfil": (pid) => interview(pid, true),
+                   profissional: caregiverPage };
 
   async function render() {
     let [name, arg] = location.hash.replace(/^#\//, "").split("/");
@@ -42,7 +43,8 @@
     }
     document.body.classList.toggle("hc-interviewing", name === "entrevista" || name === "editar-perfil");
     for (const a of document.querySelectorAll(".hc-tabbar a")) {
-      if (a.getAttribute("href") === `#/${name}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      const tab = name === "profissional" ? "equipe" : name;
+      if (a.getAttribute("href") === `#/${tab}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
     clear(view, empty("Carregando…"));
     try { await routes[name](arg ? parseInt(arg, 10) : null); } catch (e) { clear(view, h("div", { class: "hc-msg hc-err", role: "alert" }, e.message)); }
@@ -121,7 +123,7 @@
     if ((w.team || []).length) {
       parts.push(h("h2", {}, "Quem cuida"),
         h("ul", { class: "hc-team" }, w.team.map((t) => h("li", {},
-          h("button", { type: "button", onclick: () => openProfile(t.id, p.id) }, avatar(t, "md"), t.name.split(" ")[0])))));
+          h("a", { href: `#/profissional/${t.id}` }, avatar(t, "md"), t.name.split(" ")[0])))));
     }
     return parts;
   }
@@ -154,7 +156,7 @@
       if (overview.patients.length > 1) parts.push(h("h2", {}, shortName(p.name)));
       if (!d.team.length) { parts.push(h("section", { class: "hc-card hc-quiet" }, meta("people", "A coordenação está montando a equipe."))); continue; }
       parts.push(h("ul", { class: "hc-teamlist" }, d.team.map((t) => h("li", {},
-        h("button", { class: "hc-teamcard", type: "button", onclick: () => openProfile(t.id, p.id, t) },
+        h("a", { class: "hc-teamcard", href: `#/profissional/${t.id}` },
           avatar(t, "md"),
           h("span", { class: "hc-teamcard-body" },
             h("strong", {}, t.name),
@@ -172,17 +174,24 @@
     clear(view, ...parts);
   }
 
-  async function openProfile(id, pid, t) {
-    const c = await get(`/api/v1/caregivers/${id}/profile`).catch((e) => toast(e.message, "err"));
-    if (!c) return;
-    let matches = t && t.matches;
-    if (!matches && pid) {
-      try { matches = ((await get(`/api/v1/family/patients/${pid}/team`)).team.find((x) => x.id === id) || {}).matches; } catch (_) { matches = null; }
+  /* Tela de perfil do profissional: foto, apresentação e entrevista dele, e, para cada idoso da família,
+     o que combina, quando ele vem e quantas vezes já veio. */
+  async function caregiverPage(cid) {
+    const d = await get(`/api/v1/family/caregivers/${cid}`);
+    const parts = [h("p", {}, h("a", { class: "hc-linkbtn", href: "#/equipe" }, "← Equipe")), profileCard(d.card)];
+    for (const w of d.with) {
+      const many = d.with.length > 1;
+      parts.push(h("div", { class: "hc-metas" },
+        w.here ? meta("home", `Na casa agora${many ? ` · ${shortName(w.patient_name)}` : ""}`)
+          : w.next_at ? meta("calendar", `Próximo: ${dayTime(w.next_at)}${many ? ` · ${shortName(w.patient_name)}` : ""}`) : null,
+        w.done ? meta("check", `Já ${CLEANING ? "veio" : "cuidou"} ${w.done} ${w.done === 1 ? "vez" : "vezes"}${many ? ` · ${shortName(w.patient_name)}` : ""}`) : null));
+      if (w.matches.length) {
+        parts.push(h("section", { class: "hc-profile-group" },
+          h("h3", { class: "hc-meta" }, icon("spark"), h("span", {}, `Combina com ${CLEANING ? "a casa" : shortName(w.patient_name)}`)),
+          h("ul", { class: "hc-badges" }, w.matches.map((m) => h("li", {}, icon("check"), h("span", {}, m))))));
+      }
     }
-    openSheet(`Perfil de ${c.name}`, profileCard(c),
-      matches && matches.length ? h("section", { class: "hc-profile-group" },
-        h("h3", { class: "hc-meta" }, icon("spark"), h("span", {}, "Combina com o que vocês contaram")),
-        h("ul", { class: "hc-badges" }, matches.map((m) => h("li", {}, icon("check"), h("span", {}, m))))) : null);
+    clear(view, ...parts);
   }
 
   /* ------------------------------------------------------------------------------------------ Pagamentos */

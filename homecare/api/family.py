@@ -165,9 +165,11 @@ def visible_patient(cur, pid: int) -> dict:
         return row
     if me_["role"] == "family":
         cur.execute("SELECT 1 FROM patient_contacts WHERE patient_id = %s AND user_id = %s", (pid, me_["id"]))
-    elif me_["role"] == "caregiver":
-        cur.execute("SELECT 1 FROM shifts WHERE patient_id = %s AND caregiver_id = %s AND status <> 'cancelled' LIMIT 1",
-                    (pid, me_["id"]))
+    elif me_["role"] == "caregiver":  # tem plantão com ele, ou foi convidado para um
+        cur.execute("SELECT 1 FROM shifts WHERE patient_id = %s AND caregiver_id = %s AND status <> 'cancelled' "
+                    "UNION ALL SELECT 1 FROM shift_offers o JOIN shifts sh ON sh.id = o.shift_id "
+                    "WHERE sh.patient_id = %s AND o.caregiver_id = %s AND o.response = 'pending' LIMIT 1",
+                    (pid, me_["id"], pid, me_["id"]))
     else:
         raise not_found("idoso")
     if cur.fetchone() is None:
@@ -399,3 +401,67 @@ def family_update_payer(pid: int):
         audit(cur, me_["agency_id"], me_["id"], "update", "patient_contacts", before["id"],
               after={k: ("***" if k == "cpf_cnpj" else v) for k, v in out.items()})
     return family_billing()
+
+
+# ------------------------------------------------------------------------------ as telas de perfil
+
+@api.get("/my/patients/<int:pid>")
+@require_role("caregiver")
+def my_patient(pid: int):
+    """Tela de perfil do idoso (ou da casa) no app do profissional: o perfil contado pela família, o nível de
+    cuidado, a rotina do plano e a relação com quem pergunta (próximo plantão, quantas vezes já foi). Endereço
+    só para quem tem plantão confirmado. Nada de telefone, CPF ou valores."""
+    me_ = current()
+    with get_db().connection() as conn, conn.cursor() as cur:
+        row = visible_patient(cur, pid)
+        now = datetime.now(agency_tz(cur, row["agency_id"]))
+        cur.execute("SELECT care_level, address FROM patients WHERE id = %s", (pid,))
+        extra = cur.fetchone()
+        cur.execute("SELECT count(*) FILTER (WHERE status IN ('completed', 'approved', 'paid')) AS done, "
+                    "min(starts_at) FILTER (WHERE starts_at > %s AND status IN ('confirmed', 'in_progress')) AS next_at, "
+                    "bool_or(status IN ('confirmed', 'in_progress')) AS booked "
+                    "FROM shifts WHERE patient_id = %s AND caregiver_id = %s", (now, pid, me_["id"]))
+        rel = cur.fetchone()
+        cur.execute("SELECT t.title, t.suggested_minute, t.required FROM care_tasks t JOIN care_plans cp ON cp.id = t.care_plan_id "
+                    "WHERE cp.patient_id = %s AND cp.valid_from <= %s AND (cp.valid_to IS NULL OR cp.valid_to >= %s) "
+                    "ORDER BY cp.valid_from DESC, t.position, t.id", (pid, now.date(), now.date()))
+        tasks = [{"title": t["title"], "required": t["required"],
+                  "time": None if t["suggested_minute"] is None else f"{t['suggested_minute'] // 60:02d}:{t['suggested_minute'] % 60:02d}"}
+                 for t in cur.fetchall()]
+    return jsonify(to_json({"card": E.card(row), "care_level": extra["care_level"],
+                            "address": extra["address"] if rel["booked"] else None,
+                            "done_with_me": rel["done"], "next_with_me": rel["next_at"], "tasks": tasks}))
+
+
+@api.get("/family/caregivers/<int:cid>")
+@require_role("family")
+def family_caregiver(cid: int):
+    """Tela de perfil do profissional no app da família: o cartão da entrevista dele e, para cada idoso da
+    família que ele atende, o que combina, o próximo plantão e quantas vezes já foi."""
+    from ..profile import card as caregiver_card
+    me_ = current()
+    with get_db().connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT u.id, u.name, c.category, c.bio, c.profile, c.profile_done_at, c.photo_updated_at "
+                    "FROM caregivers c JOIN users u ON u.id = c.user_id WHERE c.user_id = %s AND c.agency_id = %s",
+                    (cid, me_["agency_id"]))
+        cg = cur.fetchone()
+        pats = {p["id"]: p for p in _patients(cur, me_["id"])}
+        if cg is None or not pats:
+            raise not_found("profissional")
+        tz = agency_tz(cur, me_["agency_id"])
+        now = datetime.now(tz)
+        cur.execute("SELECT p.id, p.name, p.service_line, p.profile, "
+                    "count(*) FILTER (WHERE sh.status IN ('completed', 'approved', 'paid')) AS done, "
+                    "min(sh.starts_at) FILTER (WHERE sh.starts_at > %s AND sh.status = 'confirmed') AS next_at, "
+                    "bool_or(sh.status = 'in_progress') AS here "
+                    "FROM shifts sh JOIN patients p ON p.id = sh.patient_id "
+                    "WHERE sh.caregiver_id = %s AND sh.patient_id = ANY(%s) AND sh.status NOT IN ('cancelled', 'no_show') "
+                    "GROUP BY p.id ORDER BY p.name", (now, cid, list(pats)))
+        rows = cur.fetchall()
+    if not rows:  # só quem atende ou vai atender um idoso da família
+        raise not_found("profissional")
+    return jsonify(to_json({
+        "card": caregiver_card(cg),
+        "with": [{"patient_id": r["id"], "patient_name": r["name"], "done": r["done"], "next_at": r["next_at"],
+                  "here": bool(r["here"]), "matches": E.matches(r["profile"], cg["profile"], r["service_line"] or "care")}
+                 for r in rows]}))

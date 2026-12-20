@@ -7,7 +7,7 @@
   const empty = (t) => h("p", { class: "hc-muted" }, t);
 
   const routes = { hoje: () => today(false), convites: () => today(true), agenda: agenda, extrato: statement, perfil: profile,
-                   entrevista: () => interview(false), "editar-perfil": () => interview(true) };
+                   entrevista: () => interview(false), "editar-perfil": () => interview(true), cliente: clientPage };
   const FIRST = (view.dataset.name || "").split(" ")[0];
   const hello = () => { const hr = new Date().getHours(); return hr < 12 ? "Bom dia" : hr < 18 ? "Boa tarde" : "Boa noite"; };
   document.getElementById("today-date").textContent = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", month: "short" }).format(new Date());
@@ -18,16 +18,17 @@
   const LATER = "hc-perfil-depois";
 
   async function render() {
-    let name = location.hash.replace(/^#\//, "") || "hoje";
+    let [name, arg] = (location.hash.replace(/^#\//, "") || "hoje").split("/");
     document.body.classList.toggle("hc-interviewing", name === "entrevista" || name === "editar-perfil");
     if (name === "hoje" && !sessionStorage.getItem(LATER)) {
       try { if ((await myProfile()).ask) { history.replaceState(null, "", "#/entrevista"); name = "entrevista"; document.body.classList.add("hc-interviewing"); } } catch (_) { /* segue para hoje */ }
     }
     for (const a of document.querySelectorAll(".hc-tabbar a")) {
-      if (a.getAttribute("href") === `#/${name}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      const tab = name === "cliente" ? "hoje" : name;
+      if (a.getAttribute("href") === `#/${tab}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
     clear(view, empty("Carregando…"));
-    try { await (routes[name] || routes.hoje)(); } catch (e) { clear(view, h("div", { class: "hc-msg hc-err", role: "alert" }, e.message)); }
+    try { await (routes[name] || routes.hoje)(arg ? parseInt(arg, 10) : undefined); } catch (e) { clear(view, h("div", { class: "hc-msg hc-err", role: "alert" }, e.message)); }
   }
   window.addEventListener("hashchange", render);
 
@@ -103,6 +104,7 @@
         h("h2", {}, o.patient_name),
         h("div", { class: "hc-metas" },
           meta("clock", range(o.starts_at, o.ends_at)),
+          o.patient_id ? profileLink(o.patient_id, o.patient_name) : null,
           // A função só aparece quando pede enfermagem: "Cuidador(a)" para quem já é cuidador é redundante.
           ["tecnico_enfermagem", "enfermeiro"].includes(o.required_category) ? meta("user", CATEGORY[o.required_category]) : null,
           meta("timer", `até ${dayTime(o.expires_at)}`)),
@@ -117,27 +119,32 @@
     parts.push(h("h2", {}, "Próximos plantões"),
       next.length ? h("ul", { class: "hc-agenda" }, next.map((u) =>
         h("li", {}, h("span", { class: "hc-day" }, HC.day(u.starts_at)),
-          h("span", {}, u.patient_name, u.status !== "confirmed" ? h("span", {}, " ", chip(u.status)) : ""),
+          h("span", {}, h("a", { href: `#/cliente/${u.patient_id}` }, u.patient_name), u.status !== "confirmed" ? h("span", {}, " ", chip(u.status)) : ""),
           h("span", { class: "hc-when" }, `${time(u.starts_at)}–${time(u.ends_at)}`)))) :
         empty("Nada nos próximos 7 dias."));
     clear(view, ...parts);
   }
 
-  // Perfil do idoso (ou da casa) que a família contou na entrevista dela: lido antes de chegar.
-  const sheet = h("div");
-  document.body.append(sheet);
-  const closeSheet = () => sheet.replaceChildren();
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
-  async function elderSheet(pid) {
-    const c = await get(`/api/v1/patients/${pid}/profile`).catch((e) => toast(e.message, "err"));
-    if (!c) return;
-    const close = h("button", { class: "hc-btn hc-ghost hc-sm", type: "button", onclick: closeSheet }, "Fechar");
-    sheet.replaceChildren(h("div", { class: "hc-drawer-bg", onclick: closeSheet }),
-      h("aside", { class: "hc-drawer hc-stack", role: "dialog", "aria-modal": "true", "aria-label": c.name },
-        h("div", { class: "hc-row hc-between" }, h("span"), close),
-        c.done || c.bio || c.groups.length ? profileCard(c) : h("p", { class: "hc-muted" }, "A família ainda não contou sobre esta pessoa.")));
-    close.focus();
+  /* Tela de perfil do idoso (ou da casa): o que a família contou na entrevista dela, o nível de cuidado,
+     a rotina e o próximo plantão com ele. Abre pelo plantão, pelos convites, pelos próximos e pela agenda. */
+  async function clientPage(pid) {
+    const d = await get(`/api/v1/my/patients/${pid}`);
+    const c = d.card;
+    const casa = c.line === "cleaning";
+    clear(view, h("p", {}, h("button", { type: "button", class: "hc-linkbtn", onclick: () => (history.length > 1 ? history.back() : (location.hash = "#/hoje")) }, "← Voltar")),
+      c.done || c.bio || c.groups.length || c.facts.length ? profileCard(c)
+        : h("article", { class: "hc-profile" }, h("header", { class: "hc-profile-head" }, avatar(c, "lg"), h("div", {}, h("h2", {}, c.name))),
+            h("p", { class: "hc-muted" }, casa ? "O cliente ainda não contou como é a casa." : "A família ainda não contou sobre esta pessoa.")),
+      h("div", { class: "hc-metas" },
+        d.care_level && !casa ? meta("shield", d.care_level) : null,
+        d.next_with_me ? meta("calendar", `${casa ? "Sua próxima visita" : "Seu próximo plantão"}: ${dayTime(d.next_with_me)}`) : null,
+        d.done_with_me ? meta("check", `Você já foi ${d.done_with_me} ${d.done_with_me === 1 ? "vez" : "vezes"}`) : null,
+        d.address ? meta("pin", d.address) : null),
+      d.tasks.length ? h("section", { class: "hc-profile-group" }, h("h3", { class: "hc-meta" }, icon("list"), h("span", {}, "Rotina")),
+        h("ul", { class: "hc-agenda" }, d.tasks.map((t) => h("li", {}, h("span", { class: "hc-day" }, t.time || ""),
+          h("span", {}, t.title, t.required ? "" : h("span", { class: "hc-muted" }, " (opcional)")))))) : null);
   }
+  const profileLink = (pid, name) => h("a", { class: "hc-linkbtn hc-meta", href: `#/cliente/${pid}` }, icon("heart"), h("span", {}, `Perfil ${name.startsWith("Casa") || name.startsWith("Apto") ? "da casa" : "de " + name.split(" ").slice(0, 2).join(" ")}`));
 
   function currentShift(s) {
     const here = s.status === "in_progress";
@@ -148,7 +155,7 @@
       h("div", { class: "hc-metas" },
         meta("clock", `${time(s.starts_at)}–${time(s.ends_at)}`, s.check_in_at ? ` · entrada ${time(s.check_in_at)}` : ""),
         s.patient_address && !here ? meta("pin", s.patient_address) : null),
-      s.patient_id ? h("button", { class: "hc-linkbtn", type: "button", onclick: () => elderSheet(s.patient_id) }, "Perfil contado pela família") : null);
+      s.patient_id ? profileLink(s.patient_id, s.patient_name) : null);
     if (s.status === "confirmed") {
       box.append(btn("Fazer check-in", (e) => act(e.target, async () => {
         const r = await post(`/api/v1/shifts/${s.id}/check-in`, await where());
@@ -233,7 +240,7 @@
     }));
     const block = (s) => {
       const offer = s.status === "offered";
-      return h("a", { class: `hc-event${offer ? " is-offer" : ""}${s.status === "in_progress" ? " is-now" : ""}`, href: offer ? "#/convites" : "#/hoje" },
+      return h("a", { class: `hc-event${offer ? " is-offer" : ""}${s.status === "in_progress" ? " is-now" : ""}`, href: offer ? "#/convites" : `#/cliente/${s.patient_id}` },
         h("strong", {}, s.patient_name),
         h("span", { class: "hc-event-time" }, icon(offer ? "timer" : "clock"), `${time(s.starts_at)}–${time(s.ends_at)}`, offer ? " · convite" : ""));
     };
