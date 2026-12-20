@@ -24,7 +24,8 @@ from .http import ApiError, body, csrf_guard
 
 bp = Blueprint("nativo", __name__)
 
-APP_AGENT = re.compile(r"\bEcaApp-(iOS|Android)/")
+APP_AGENT = re.compile(r"\bEcaApp-(iOS|Android)/(\d+)\.(\d+)(?:\.(\d+))?")
+TABS_SINCE = (1, 0, 1)  # desta versão em diante o app lê as abas em /app/abas
 TERMS_VERSION = "2026-12-19"
 # Conta usada pela revisão das lojas: a cuidadora de demonstração do seed.py.
 REVIEW_EMAIL_DEFAULT = "ana@homecare.test"
@@ -34,10 +35,60 @@ def is_app() -> bool:
     return bool(APP_AGENT.search(request.headers.get("User-Agent", "")))
 
 
+def reads_tabs() -> bool:
+    """O app instalado mostra todas as seções na barra dele; o 1.0.0 só tem Hoje e Conta para a família."""
+    m = APP_AGENT.search(request.headers.get("User-Agent", ""))
+    return bool(m) and tuple(int(n or 0) for n in m.groups()[1:]) >= TABS_SINCE
+
+
 @bp.app_context_processor
 def _inject():
-    return {"nativo": is_app(), "support_email": os.getenv("SUPPORT_EMAIL", "").strip(),
+    return {"nativo": is_app(), "nativo_abas": reads_tabs(), "support_email": os.getenv("SUPPORT_EMAIL", "").strip(),
             "company_name": os.getenv("COMPANY_LEGAL_NAME", "").strip(), "terms_version": TERMS_VERSION}
+
+
+# --------------------------------------------------------------------------- abas do app
+
+def _tab(id_: str, title: str, path: str, sf: str, android: str, *, sf_on: str | None = None, also: tuple = ()) -> dict:
+    return {"id": id_, "title": title, "path": path, "sf": sf, "sf_on": sf_on or f"{sf}.fill", "android": android,
+            "also": list(also)}
+
+
+def tabs_for(user: dict) -> list[dict]:
+    """As abas da barra nativa. Mudar aqui muda o app instalado, sem versão nova nas lojas.
+
+    path: "/pagina#/secao". also: outras páginas em que a aba fica marcada. sf e sf_on: símbolos do iPhone
+    (SF Symbols). android: um dos ícones embutidos no app (TabIcons em android/.../Tabs.kt)."""
+    if user["role"] == "caregiver":
+        return [_tab("hoje", "Hoje", "/app#/hoje", "sun.max", "today"),
+                _tab("agenda", "Agenda", "/app#/agenda", "calendar", "agenda", sf_on="calendar"),
+                _tab("extrato", "Ganhos", "/app#/extrato", "brazilianrealsign.circle", "earnings"),
+                _tab("perfil", "Perfil", "/app#/perfil", "person.crop.circle", "profile", also=("/conta",))]
+    if user["role"] == "family":
+        rows = get_db().query("SELECT p.name, p.service_line FROM patient_contacts pc JOIN patients p ON p.id = pc.patient_id "
+                              "WHERE pc.user_id = %s AND p.status <> 'discharged' ORDER BY p.name", (user["id"],))
+        if rows and all(r["service_line"] == "cleaning" for r in rows):
+            elder = _tab("idoso", "Casa", "/familia#/idoso", "key", "key")
+        else:
+            elder = _tab("idoso", _called(rows[0]["name"]) if rows else "Perfil", "/familia#/idoso", "heart", "heart")
+        return [_tab("hoje", "Hoje", "/familia#/hoje", "house", "home"), elder,
+                _tab("equipe", "Equipe", "/familia#/equipe", "person.2", "people"),
+                _tab("pagamentos", "Pagar", "/familia#/pagamentos", "creditcard", "wallet")]
+    return []  # a equipe usa o painel, que tem o próprio menu
+
+
+def _called(full: str) -> str:
+    """"Dona Lúcia Fernandes" -> "Lúcia", como na barra do site (familia.js)."""
+    words = full.split()[:2]
+    return words[-1] if words else "Perfil"
+
+
+@bp.get("/app/abas")
+def app_tabs():
+    user = load_user()
+    res = jsonify({"role": user["role"] if user else None, "tabs": tabs_for(user) if user else []})
+    res.headers["Cache-Control"] = "no-store"
+    return res
 
 
 # --------------------------------------------------------------------------- páginas públicas
