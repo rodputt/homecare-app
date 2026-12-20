@@ -123,6 +123,22 @@
     clear(view, ...parts);
   }
 
+  // Perfil do idoso (ou da casa) que a família contou na entrevista dela: lido antes de chegar.
+  const sheet = h("div");
+  document.body.append(sheet);
+  const closeSheet = () => sheet.replaceChildren();
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+  async function elderSheet(pid) {
+    const c = await get(`/api/v1/patients/${pid}/profile`).catch((e) => toast(e.message, "err"));
+    if (!c) return;
+    const close = h("button", { class: "hc-btn hc-ghost hc-sm", type: "button", onclick: closeSheet }, "Fechar");
+    sheet.replaceChildren(h("div", { class: "hc-drawer-bg", onclick: closeSheet }),
+      h("aside", { class: "hc-drawer hc-stack", role: "dialog", "aria-modal": "true", "aria-label": c.name },
+        h("div", { class: "hc-row hc-between" }, h("span"), close),
+        c.done || c.bio || c.groups.length ? profileCard(c) : h("p", { class: "hc-muted" }, "A família ainda não contou sobre esta pessoa.")));
+    close.focus();
+  }
+
   function currentShift(s) {
     const here = s.status === "in_progress";
     const box = h("section", { class: `hc-card hc-stack ${here ? "hc-presence" : ""}` },
@@ -131,7 +147,8 @@
       h("h2", {}, s.patient_name),
       h("div", { class: "hc-metas" },
         meta("clock", `${time(s.starts_at)}–${time(s.ends_at)}`, s.check_in_at ? ` · entrada ${time(s.check_in_at)}` : ""),
-        s.patient_address && !here ? meta("pin", s.patient_address) : null));
+        s.patient_address && !here ? meta("pin", s.patient_address) : null),
+      s.patient_id ? h("button", { class: "hc-linkbtn", type: "button", onclick: () => elderSheet(s.patient_id) }, "Perfil contado pela família") : null);
     if (s.status === "confirmed") {
       box.append(btn("Fazer check-in", (e) => act(e.target, async () => {
         const r = await post(`/api/v1/shifts/${s.id}/check-in`, await where());

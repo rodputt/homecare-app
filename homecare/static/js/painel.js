@@ -458,7 +458,13 @@
       payer ? `, paga ${payer.name}${payer.cpf_cnpj ? "" : " (falta CPF para cobrar pelo Asaas)"}.` : ". Marque quem paga nos contatos abaixo.") : null;
 
     const near = await nearbyPanel(id);
-    clear(view, h("p", {}, h("a", { href: "#/idosos" }, "← Clientes")), h("h1", {}, p.name, " ", lineChip(p.service_line)), near, edit,
+    // Perfil contado pela família na entrevista do app dela (foto, saúde, rotina, gostos).
+    let told = null;
+    try { told = await get(`/api/v1/patients/${id}/profile`); } catch (_) { told = null; }
+    const toldBox = told && (told.done || told.bio || told.groups.length)
+      ? h("details", { class: "hc-card" }, h("summary", {}, HC.icon("heart"), h("span", {}, "Perfil contado pela família")), HC.profileCard(told))
+      : h("p", { class: "hc-small hc-muted" }, "A família ainda não fez a entrevista do perfil no app.");
+    clear(view, h("p", {}, h("a", { href: "#/idosos" }, "← Clientes")), h("h1", {}, p.name, " ", lineChip(p.service_line)), toldBox, near, edit,
       h("h2", {}, cleaning ? "Contatos da casa" : "Família e contatos"), billingNote,
       p.contacts.length ? table(["Nome", "Celular", "Parentesco", "Responsável", "Resumo diário", "Pagador", ""], p.contacts.map((c) =>
         h("tr", {}, h("td", {}, c.name), h("td", {}, c.phone || ""), h("td", {}, c.relation || ""), h("td", {}, c.is_responsible ? "sim" : ""),

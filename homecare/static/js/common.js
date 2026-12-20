@@ -216,14 +216,14 @@ const HC = (() => {
     return h("article", { class: "hc-profile" },
       h("header", { class: "hc-profile-head" }, avatar(c, "lg"),
         h("div", {}, h("h2", {}, c.name),
-          h("div", { class: "hc-chips" }, h("span", { class: "hc-chip hc-chip-mist" }, CATEGORY[c.category] || c.category),
+          h("div", { class: "hc-chips" }, c.category ? h("span", { class: "hc-chip hc-chip-mist" }, CATEGORY[c.category] || c.category) : null,
             c.facts.map((f) => h("span", { class: "hc-chip hc-chip-mist" }, icon(f.icon), f.text))))),
       c.bio ? h("p", { class: "hc-profile-bio" }, c.bio) : null,
       c.badges.length ? h("ul", { class: "hc-badges" }, c.badges.map((b) => h("li", {}, icon(b.icon || "check"), h("span", {}, b.label)))) : null,
       c.groups.map((g) => h("section", { class: "hc-profile-group" },
         h("h3", { class: "hc-meta" }, icon(g.icon), h("span", {}, g.title)),
         h("ul", { class: "hc-chips" }, g.items.map((t) => h("li", { class: "hc-chip hc-chip-mist" }, t))))),
-      !c.done && !c.bio && !c.groups.length ? h("p", { class: "hc-muted" }, "Perfil ainda não preenchido.") : null,
+      !c.done && !c.bio && !c.groups.length && !c.facts.length ? h("p", { class: "hc-muted" }, "Perfil ainda não preenchido.") : null,
       ...actions);
   }
 

@@ -250,6 +250,17 @@ DEMO_PROFILES = {
 }
 
 
+# Perfil de idoso contado pela família (entrevista do app Eça Família). A Dona Lúcia fica sem, para a Rita
+# (familia@) fazer a entrevista ao entrar; a Dona Maria já vem pronta, como exemplo no painel.
+DEMO_ELDERS = {
+    "Dona Maria Oliveira": ({"chamar": "Dona Maria", "mobilidade": "andador", "saude": ["pressao"],
+                             "ajuda": ["banho", "remedios", "passeio"], "jeito": ["conversa", "alegre"],
+                             "gostos": ["musica", "plantas", "fe"], "comida": ["sal"], "preferencia": "mulher"},
+                            "Viúva, mãe da Carla e avó de três. Liga o rádio logo cedo e adora conversar "
+                            "sobre as plantas da varanda. Usa andador e precisa de ajuda no banho."),
+}
+
+
 def apply_demo_profiles(db) -> int:
     """Preenche os perfis de exemplo que ainda estão vazios. Idempotente."""
     import json
@@ -259,6 +270,9 @@ def apply_demo_profiles(db) -> int:
                         "WHERE u.id = c.user_id AND u.email = %s AND c.profile = '{}'::jsonb RETURNING c.user_id",
                         (json.dumps(answers), bio, email))
         n += len(rows)
+    for name, (answers, about) in DEMO_ELDERS.items():
+        n += len(db.query("UPDATE patients SET profile = %s::jsonb, about = %s, profile_done_at = now() "
+                          "WHERE name = %s AND profile = '{}'::jsonb RETURNING id", (json.dumps(answers), about, name)))
     return n
 
 
