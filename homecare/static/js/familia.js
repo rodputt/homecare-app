@@ -1,7 +1,7 @@
 /* Eça Família: "tem alguém aí?" respondido em uma linha, com a luz do símbolo; depois o dia em linguagem de casa. */
 "use strict";
 (() => {
-  const { h, clear, get, time, date, dayTime, money, toast, chip, icon, meta } = HC;
+  const { h, clear, get, time, date, dayTime, money, toast, chip, icon, meta, avatar, profileCard } = HC;
   const view = document.getElementById("view");
   const KIND = { chegada: "Chegada", saida: "Saída", tarefa: "Feito", nota: "Recado", ocorrencia: "Atenção" };
   const KIND_ICON = { chegada: "arrow", saida: "logout", tarefa: "check", nota: "note", ocorrencia: "alert" };
@@ -35,8 +35,29 @@
         h("div", { class: "hc-tile" }, icon("check"), h("strong", {}, `${w.done}/${w.planned_so_far}`), h("span", {}, "Plantões")),
         h("div", { class: "hc-tile" }, icon("calendar"), h("strong", {}, String(w.planned_week)), h("span", {}, "Previstos")),
         h("div", { class: "hc-tile" }, icon("alert"), h("strong", {}, String(w.incidents || 0)), h("span", {}, "Ocorrências"))),
-      w.caregivers.length ? meta("people", w.caregivers.join(", ")) : null);
+      w.caregivers.length && !(w.team || []).length ? meta("people", w.caregivers.join(", ")) : null);
+    // Quem cuida nesta semana: o rosto de cada um; tocar abre o perfil (foto, apresentação e experiência).
+    if ((w.team || []).length) {
+      parts.push(h("h2", {}, "Quem cuida"),
+        h("ul", { class: "hc-team" }, w.team.map((t) => h("li", {},
+          h("button", { type: "button", onclick: () => openProfile(t.id) }, avatar(t, "md"), t.name.split(" ")[0])))));
+    }
     return parts;
+  }
+
+  // Perfil numa folha por cima da página (fecha no botão, no fundo ou com Esc).
+  const sheet = h("div");
+  document.body.append(sheet);
+  const closeSheet = () => sheet.replaceChildren();
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+  async function openProfile(id) {
+    const c = await get(`/api/v1/caregivers/${id}/profile`).catch((e) => toast(e.message, "err"));
+    if (!c) return;
+    const close = h("button", { class: "hc-btn hc-ghost hc-sm", type: "button", onclick: closeSheet }, "Fechar");
+    sheet.replaceChildren(h("div", { class: "hc-drawer-bg", onclick: closeSheet }),
+      h("aside", { class: "hc-drawer hc-stack", role: "dialog", "aria-modal": "true", "aria-label": `Perfil de ${c.name}` },
+        h("div", { class: "hc-row hc-between" }, h("span"), close), profileCard(c)));
+    close.focus();
   }
 
   // Faturas: a família paga pela página do Asaas (Pix, boleto ou cartão) ou pelo Pix copia e cola.

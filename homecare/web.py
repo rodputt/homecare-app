@@ -19,7 +19,7 @@ bp = Blueprint("web", __name__)
 DEMO_DOMAIN = "@homecare.test"
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
-       "font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; "
+       "font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; "
        "frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com")
 
 

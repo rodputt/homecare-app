@@ -170,6 +170,18 @@ const HC = (() => {
     list: ["M9 6h11", "M9 12h11", "M9 18h11", "M4.5 6h.1", "M4.5 12h.1", "M4.5 18h.1"],
     copy: ["M9 9h11v11H9z", "M15 9V4H4v11h5"],
     link: ["M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
+    // Perfil (entrevista): experiência, formação, especialidades, jeito, idiomas e os selos.
+    star: ["M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"],
+    cap: ["M2.5 9 12 4.5 21.5 9 12 13.5z", "M6.5 11v4.5c1.5 1.6 3.4 2.4 5.5 2.4s4-.8 5.5-2.4V11", "M21.5 9v5"],
+    heart: ["M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"],
+    spark: ["M12 3v4", "M12 17v4", "M3 12h4", "M17 12h4", "M12 8.5l1.2 2.3 2.3 1.2-2.3 1.2L12 15.5l-1.2-2.3L8.5 12l2.3-1.2z"],
+    globe: ["M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z", "M3 12h18", "M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"],
+    badge: ["M12 3l2.2 1.6 2.7-.2.9 2.6 2.2 1.6-.9 2.6.9 2.6-2.2 1.6-.9 2.6-2.7-.2L12 21l-2.2-1.6-2.7.2-.9-2.6L4 15.4l.9-2.6L4 10.2l2.2-1.6.9-2.6 2.7.2z", "M9 12l2 2 4-4"],
+    nosmoke: ["M3 15h12v3H3z", "M18 15v3", "M21 15v3", "M4 4l16 16"],
+    paw: ["M7 9.5a1.6 2 0 1 1 0-.1", "M10.5 6.5a1.6 2 0 1 1 0-.1", "M14.5 6.5a1.6 2 0 1 1 0-.1", "M18 9.5a1.6 2 0 1 1 0-.1", "M12.5 12c2.6 0 5 2.8 5 5.1 0 1.6-1.3 2.4-2.7 2.4-1 0-1.4-.5-2.3-.5s-1.3.5-2.3.5c-1.4 0-2.7-.8-2.7-2.4 0-2.3 2.4-5.1 5-5.1z"],
+    moon: ["M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"],
+    car: ["M4 16.5V12l2-5h12l2 5v4.5z", "M4 12h16", "M7.5 19v-2.5", "M16.5 19v-2.5", "M7 14.3h.1", "M17 14.3h.1"],
+    edit: ["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"],
   };
   const SVG = "http://www.w3.org/2000/svg";
   function icon(name, cls = "") {
@@ -189,6 +201,31 @@ const HC = (() => {
   const meta = (name, ...text) => h("p", { class: "hc-meta" }, icon(name), h("span", {}, ...text));
   /* Barras de navegação feitas no template: cada link com data-icon ganha o ícone. */
   for (const a of document.querySelectorAll("[data-icon]")) a.prepend(icon(a.dataset.icon));
+
+  /* Foto do profissional num círculo; sem foto, as iniciais. */
+  function avatar(p, size = "md") {
+    const initials = (p.name || "?").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+    return p.photo_url
+      ? h("img", { class: `hc-avatar hc-avatar-${size}`, src: p.photo_url, alt: `Foto de ${p.name}`, loading: "lazy" })
+      : h("span", { class: `hc-avatar hc-avatar-${size} hc-avatar-empty`, role: "img", "aria-label": p.name }, initials);
+  }
+
+  /* Cartão do perfil (resposta de /caregivers/<id>/profile ou /my/profile.card): foto, nome, categoria,
+     a apresentação e as respostas da entrevista com ícones. */
+  function profileCard(c, ...actions) {
+    return h("article", { class: "hc-profile" },
+      h("header", { class: "hc-profile-head" }, avatar(c, "lg"),
+        h("div", {}, h("h2", {}, c.name),
+          h("div", { class: "hc-chips" }, h("span", { class: "hc-chip hc-chip-mist" }, CATEGORY[c.category] || c.category),
+            c.facts.map((f) => h("span", { class: "hc-chip hc-chip-mist" }, icon(f.icon), f.text))))),
+      c.bio ? h("p", { class: "hc-profile-bio" }, c.bio) : null,
+      c.badges.length ? h("ul", { class: "hc-badges" }, c.badges.map((b) => h("li", {}, icon(b.icon || "check"), h("span", {}, b.label)))) : null,
+      c.groups.map((g) => h("section", { class: "hc-profile-group" },
+        h("h3", { class: "hc-meta" }, icon(g.icon), h("span", {}, g.title)),
+        h("ul", { class: "hc-chips" }, g.items.map((t) => h("li", { class: "hc-chip hc-chip-mist" }, t))))),
+      !c.done && !c.bio && !c.groups.length ? h("p", { class: "hc-muted" }, "Perfil ainda não preenchido.") : null,
+      ...actions);
+  }
 
   function field(label, input) { return h("label", { class: "hc-field" }, h("span", {}, label), input); }
 
@@ -213,5 +250,6 @@ const HC = (() => {
   }
 
   return { api, get, post, patch, put, del, h, clear, toast, act, time, day, date, dayTime, range, money, localDate,
-           STATUS, CATEGORY, LINE, LINE_OF, speak, lineChip, WEEKDAYS, chip, field, formData, logout, TZ, icon, meta };
+           STATUS, CATEGORY, LINE, LINE_OF, speak, lineChip, WEEKDAYS, chip, field, formData, logout, TZ, icon, meta,
+           avatar, profileCard };
 })();

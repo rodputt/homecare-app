@@ -9,6 +9,7 @@ from flask import jsonify, request
 from heroku_app import get_db
 
 from .. import geo
+from .. import profile as profiles
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
@@ -64,7 +65,8 @@ CAREGIVER_SELECT = (
     "SELECT u.id, u.name, u.email, u.phone, u.status, c.employment_type, c.category, c.cpf, c.coren, "
     "c.hourly_rate_cents, c.address, c.lat, c.lng, c.max_weekly_minutes, c.max_daily_minutes, "
     "c.min_rest_minutes, c.skills, c.active, c.pix_key, c.pix_key_type, c.geo_source, c.share_location, "
-    "c.last_lat, c.last_lng, c.last_accuracy_m, c.last_seen_at, c.last_source FROM caregivers c JOIN users u ON u.id = c.user_id "
+    "c.last_lat, c.last_lng, c.last_accuracy_m, c.last_seen_at, c.last_source, "
+    "c.bio, c.profile, c.profile_done_at, c.photo_updated_at FROM caregivers c JOIN users u ON u.id = c.user_id "
 )
 
 
@@ -106,6 +108,13 @@ def _get_caregiver(cur: Any, agency_id: int, cid: int) -> dict:
                 "ORDER BY weekday, start_minute", (cid,))
     row["availability"] = [{"weekday": r["weekday"], "start": fmt_hhmm(r["start_minute"]),
                             "end": fmt_hhmm(r["end_minute"])} for r in cur.fetchall()]
+    return _with_profile(row)
+
+
+def _with_profile(row: dict) -> dict:
+    """Foto e cartão do perfil (entrevista) junto com o cadastro."""
+    row["photo_url"] = profiles.photo_url(row)
+    row["profile_card"] = profiles.card(row)
     return row
 
 
@@ -113,7 +122,7 @@ def _get_caregiver(cur: Any, agency_id: int, cid: int) -> dict:
 @require_role(*STAFF)
 def list_caregivers():
     rows = get_db().query(CAREGIVER_SELECT + "WHERE c.agency_id = %s ORDER BY u.name", (current()["agency_id"],))
-    return jsonify(to_json(rows))
+    return jsonify(to_json([_with_profile(r) for r in rows]))
 
 
 @api.post("/caregivers")

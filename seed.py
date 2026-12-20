@@ -228,6 +228,40 @@ PHONE_ENV = {  # variável -> conta de teste que recebe o celular real
 }
 
 
+# Perfis prontos (entrevista já respondida) para o painel e a família terem o que mostrar. A Ana e a Lia
+# ficam sem perfil de propósito: quem entra com elas vê a entrevista abrir sozinha.
+DEMO_PROFILES = {
+    "bruno" + DOMAIN: ({"experiencia": "3-5", "formacao": ["curso_cuidador", "primeiros_socorros"],
+                        "especialidades": ["alzheimer", "cadeirante"], "cuidados": ["banho", "remedios", "passeio"],
+                        "jeito": ["paciencia", "calma"], "idiomas": ["pt"], "extras": ["nao_fuma", "pernoite", "vacinas"]},
+                       "Oi, eu sou Bruno. Trabalho cuidando de pessoas há 3 a 5 anos, com experiência em Alzheimer "
+                       "e cadeira de rodas. Gosto de passeio e de manter a rotina dos remédios em dia."),
+    "carla" + DOMAIN: ({"experiencia": "10+", "formacao": ["tecnico", "primeiros_socorros"],
+                        "especialidades": ["acamado", "pos_operatorio", "sonda", "paliativo"],
+                        "cuidados": ["remedios", "banho", "comida"], "jeito": ["carinho", "organizacao", "discricao"],
+                        "idiomas": ["pt", "es"], "extras": ["nao_fuma", "vacinas", "referencias", "carro"]},
+                       "Oi, eu sou Carla, técnica de enfermagem há mais de 10 anos. Cuido de pessoas acamadas e "
+                       "em pós-operatório, com sonda e curativos. As famílias elogiam meu carinho e a organização."),
+    "joana" + DOMAIN: ({"experiencia": "5-10", "servicos": ["dia_a_dia", "pesada", "passar", "organizar"],
+                        "produtos": "casa", "jeito": ["capricho", "pontualidade", "discricao"], "idiomas": ["pt"],
+                        "extras": ["nao_fuma", "pets", "referencias"]},
+                       "Oi, eu sou Joana. Trabalho com limpeza há 5 a 10 anos. Faço do dia a dia à limpeza pesada, "
+                       "passo roupa e organizo armários. Os clientes elogiam meu capricho e a pontualidade."),
+}
+
+
+def apply_demo_profiles(db) -> int:
+    """Preenche os perfis de exemplo que ainda estão vazios. Idempotente."""
+    import json
+    n = 0
+    for email, (answers, bio) in DEMO_PROFILES.items():
+        rows = db.query("UPDATE caregivers c SET profile = %s::jsonb, bio = %s, profile_done_at = now() FROM users u "
+                        "WHERE u.id = c.user_id AND u.email = %s AND c.profile = '{}'::jsonb RETURNING c.user_id",
+                        (json.dumps(answers), bio, email))
+        n += len(rows)
+    return n
+
+
 def apply_demo_phones(db) -> list[str]:
     """Troca os telefones fictícios pelos reais das variáveis SEED_*_PHONE. Devolve o que mudou."""
     from homecare.http import normalize_phone
@@ -268,14 +302,17 @@ def main() -> int:
             billed = apply_demo_billing(db)
             admin = db.query("SELECT id FROM users WHERE email = %s", ("admin" + DOMAIN,))
             cleaning = apply_demo_cleaning(app, db, admin[0]["id"]) if admin else None
+            profiles = apply_demo_profiles(db)
             db.close()
+            if profiles:
+                print(f"Perfis de exemplo preenchidos: {profiles}.")
             if cleaning:
                 print(cleaning)
             if changed:
                 print("Telefones da demonstração atualizados: " + ", ".join(changed))
             if billed:
                 print(f"Valor por hora e pagador definidos em {billed} idosos da demonstração.")
-            if not changed and not billed and not cleaning:
+            if not changed and not billed and not cleaning and not profiles:
                 print("Já existem contas de teste (@homecare.test). Nada a fazer.")
             return 0
         agency = db.query("SELECT id FROM agencies ORDER BY id LIMIT 1")
@@ -384,6 +421,7 @@ def main() -> int:
         changed = apply_demo_phones(db)
         apply_demo_billing(db)
         cleaning = apply_demo_cleaning(app, db, admin_id)
+        apply_demo_profiles(db)
 
         db.close()
     print(f"Pronto: {len(cg_ids)} profissionais, {len(pids)} idosos, {filled} plantões escalados, "
