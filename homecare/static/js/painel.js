@@ -6,6 +6,8 @@
   const view = document.getElementById("view");
   const ROLE = view.dataset.role;
   const IS_ADMIN = ROLE === "admin";
+  // Central de quem entrou: "care", "cleaning" ou "" (o dono, que vê as duas e tem os filtros).
+  const STAFF_LINE = view.dataset.staffLine || "";
   const drawerRoot = document.getElementById("drawer-root");
 
   // line limita as categorias à linha de serviço (limpeza: só diarista; cuidado: cuidador, técnico, enfermeiro).
@@ -15,7 +17,7 @@
   // Filtro Todos / Cuidado / Limpeza nas listas: #/idosos/limpeza, #/cuidadores/cuidado.
   const LINE_SLUG = { cuidado: "care", limpeza: "cleaning" };
   const lineFilter = () => LINE_SLUG[location.hash.split("/")[2]] || "";
-  const lineTabs = (base) => h("nav", { class: "hc-seg", "aria-label": "Serviço" },
+  const lineTabs = (base) => STAFF_LINE ? null : h("nav", { class: "hc-seg", "aria-label": "Serviço" },
     [["", "Todos"], ["cuidado", "Cuidado"], ["limpeza", "Limpeza"]].map(([slug, label]) =>
       h("a", { href: `#/${base}${slug ? `/${slug}` : ""}`, "aria-current": (LINE_SLUG[slug] || "") === lineFilter() ? "page" : null }, label)));
   const reais = (cents) => cents === null || cents === undefined ? "" : (cents / 100).toFixed(2).replace(".", ",");
@@ -103,13 +105,16 @@
     if (a.patients.without_plan.length) t.push(["info", `${plural(a.patients.without_plan.length, "idoso ativo sem", "idosos ativos sem")} plano de cuidado (${a.patients.without_plan.map((x) => x.name).join(", ")})`, "Criar plano", go(`#/idoso/${a.patients.without_plan[0].id}`)]);
     if (a.team.without_availability) t.push(["info", `${plural(a.team.without_availability, "profissional sem", "profissionais sem")} disponibilidade cadastrada (não aparece como candidato)`, "Ver equipe", go("#/cuidadores")]);
     if (a.team.invited) t.push(["info", `${plural(a.team.invited, "convite ainda não aceito", "convites ainda não aceitos")}`, "Ver equipe", go("#/cuidadores")]);
-    if (a.whatsapp.failed) t.push(["warn", `${plural(a.whatsapp.failed, "mensagem de WhatsApp falhou", "mensagens de WhatsApp falharam")} nas últimas 24h`, "Ver WhatsApp", go("#/whatsapp")]);
+    if (a.whatsapp?.failed) t.push(["warn", `${plural(a.whatsapp.failed, "mensagem de WhatsApp falhou", "mensagens de WhatsApp falharam")} nas últimas 24h`, "Ver WhatsApp", go("#/whatsapp")]);
     return t;
   }
 
   async function home() {
     const [a, gaps, incidents] = await Promise.all([
-      get("/api/v1/analytics/overview"), get("/api/v1/schedule/gaps?days=7"), get("/api/v1/incidents?open=1"),
+      // O dono escolhe ver as duas centrais juntas ou uma só (#/inicio/limpeza); a central vê só a sua.
+      get(`/api/v1/analytics/overview${lineFilter() ? `?line=${lineFilter()}` : ""}`),
+      get(`/api/v1/schedule/gaps?days=7${lineFilter() ? `&line=${lineFilter()}` : ""}`),
+      get(`/api/v1/incidents?open=1${lineFilter() ? `&line=${lineFilter()}` : ""}`),
     ]);
     const tasks = todo(a);
     const T = a.team, C = a.coverage, P = a.patients, D = a.today, L = a.last_30_days;
@@ -124,7 +129,7 @@
 
     const stats = h("div", { class: "hc-grid hc-stats" },
       stat(T.total, "Profissionais ativos", Object.entries(T.by_category).filter(([, n]) => n).map(([c, n]) => `${n} ${n === 1 ? CATEGORY[c].toLowerCase() : CAT_PLURAL[c]}`).join(" · ") || "ninguém cadastrado"),
-      stat(P.by_status.active, "Clientes ativos", [P.active_by_line ? `${P.active_by_line.care} no cuidado · ${P.active_by_line.cleaning} na limpeza` : "",
+      stat(P.by_status.active, "Clientes ativos", [Object.keys(P.active_by_line || {}).length > 1 ? `${P.active_by_line.care} no cuidado · ${P.active_by_line.cleaning} na limpeza` : "",
         P.by_status.paused ? `${P.by_status.paused} pausados` : "", P.by_status.discharged ? `${P.by_status.discharged} com alta` : ""].filter(Boolean).join(" · ") || "nenhum pausado"),
       stat(`${C.pct}%`, "Escala coberta (7 dias)", `${C.covered} de ${C.total} plantões confirmados · ${C.hours} h`, C.pct < 80 ? "hc-alert" : C.pct < 95 ? "hc-warnbox" : "hc-highlight"),
       stat(T.now.available, "Disponíveis agora", `${T.now.on_shift} em plantão · ${T.now.time_off} de folga`),
@@ -181,7 +186,7 @@
         h("li", {}, h("span", {}, "Ocorrências abertas"), h("strong", {}, a.incidents.open))));
 
     clear(view,
-      h("div", { class: "hc-row hc-between" }, h("h1", {}, "Início"), h("span", { class: "hc-muted" }, hello)),
+      h("div", { class: "hc-row hc-between" }, h("h1", {}, "Início"), h("span", { class: "hc-muted" }, hello)), lineTabs("inicio"),
       todoPanel, stats,
       h("div", { class: "hc-dash" }, coveragePanel, teamPanel, loadPanel, patientsPanel, payPanel, monthPanel),
       h("h2", {}, "Buracos na escala (7 dias)"),
@@ -835,6 +840,7 @@
     const all = btn("Marcar todos", () => boxes.forEach((b) => { b.checked = true; }), "hc-ghost hc-sm");
 
     const newPeriod = h("form", { class: "hc-form hc-card" },
+      STAFF_LINE ? null : field("Central", h("select", { name: "service_line" }, lineOptions("care"))),
       field("De", h("input", { type: "date", name: "starts_on", required: true })), field("Até", h("input", { type: "date", name: "ends_on", required: true })),
       h("button", { class: "hc-btn", type: "submit" }, "Criar período"));
     newPeriod.addEventListener("submit", (e) => { e.preventDefault(); act(newPeriod.querySelector("button"), async () => { const p = await post("/api/v1/pay-periods", formData(newPeriod)); location.hash = `#/periodo/${p.id}`; }, "Período criado"); });
@@ -865,8 +871,8 @@
             act(e.target, () => post(`/api/v1/disputes/${d.id}/resolve`, { accepted: false, resolution }).then(payments), "Contestação recusada");
           }, "hc-sm hc-ghost")) : "")))) : empty("Nenhuma contestação aberta."),
       IS_ADMIN ? h("div", { class: "hc-stack" }, h("h2", {}, "Períodos de pagamento"),
-        periods.length ? table(["Período", "Situação", ""], periods.map((p) => h("tr", { class: "hc-click", onclick: () => { location.hash = `#/periodo/${p.id}`; } },
-          h("td", {}, `${date(p.starts_on)} a ${date(p.ends_on)}`), h("td", {}, chip(p.status === "open" ? "pending" : "approved", STATUS[p.status] || p.status)),
+        periods.length ? table(["Período", STAFF_LINE ? null : "Central", "Situação", ""].filter(Boolean), periods.map((p) => h("tr", { class: "hc-click", onclick: () => { location.hash = `#/periodo/${p.id}`; } },
+          h("td", {}, `${date(p.starts_on)} a ${date(p.ends_on)}`), STAFF_LINE ? null : h("td", {}, lineChip(p.service_line)), h("td", {}, chip(p.status === "open" ? "pending" : "approved", STATUS[p.status] || p.status)),
           h("td", {}, h("a", { href: `#/periodo/${p.id}` }, "Abrir"))))) : empty("Nenhum período criado."),
         newPeriod) : h("p", { class: "hc-muted" }, "Fechamento e pagamento são feitos pelo admin."));
   }
@@ -968,11 +974,14 @@
       field("Nome", h("input", { name: "name", required: true })), field("E-mail (Google)", h("input", { type: "email", name: "email", required: true })),
       field("Celular", h("input", { name: "phone" })),
       field("Papel", h("select", { name: "role" }, h("option", { value: "coordinator" }, "Coordenação"), h("option", { value: "admin" }, "Admin"))),
+      // Central: a pessoa só vê clientes, equipe, agenda e pagamentos daquela linha. Vazio = as duas (dono).
+      STAFF_LINE ? null : field("Central", h("select", { name: "service_line" }, h("option", { value: "" }, "As duas (dono)"),
+        h("option", { value: "care" }, "Central Home Care (cuidado)"), h("option", { value: "cleaning" }, "Central Cleaner (limpeza)"))),
       h("button", { class: "hc-btn", type: "submit" }, "Cadastrar"));
     form.addEventListener("submit", (e) => { e.preventDefault(); act(form.querySelector("button"), async () => { await post("/api/v1/staff", formData(form)); staff(); }, "Cadastrado: a pessoa entra com o Google desse e-mail"); });
     clear(view, h("h1", {}, "Equipe"),
-      table(["Nome", "Papel", "E-mail", "Celular", "Conta"], rows.map((u) => h("tr", {}, h("td", {}, u.name),
-        h("td", {}, u.role === "admin" ? "Admin" : "Coordenação"), h("td", {}, u.email || ""), h("td", {}, u.phone || ""), h("td", {}, chip(u.status))))),
+      table(["Nome", "Papel", "Central", "E-mail", "Celular", "Conta"], rows.map((u) => h("tr", {}, h("td", {}, u.name),
+        h("td", {}, u.role === "admin" ? "Admin" : "Coordenação"), h("td", {}, u.service_line ? lineChip(u.service_line) : "As duas"), h("td", {}, u.email || ""), h("td", {}, u.phone || ""), h("td", {}, chip(u.status))))),
       h("h2", {}, "Nova pessoa na equipe"), form);
   }
 

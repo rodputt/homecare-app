@@ -81,3 +81,66 @@ def line_of_phone(cur: Any, phone: str | None) -> str:
                 "WHERE pc.phone = %s ORDER BY pc.id LIMIT 1", (phone,))
     row = cur.fetchone()
     return (row and row["service_line"]) or "care"
+
+
+# --------------------------------------------------------------------------- centrais (escopo do login)
+# Cada admin ou coordenador pode ser de uma central só (users.service_line = care ou cleaning) ou das duas
+# (NULL: o dono). Quem é de uma central só vê clientes, profissionais, agenda, cobranças, repasses e alertas
+# da própria linha; um registro da outra linha responde 404, como se não existisse.
+
+CATEGORIES_OF = {line: tuple(c for c, ln in LINE_OF.items() if ln == line) for line in ("care", "cleaning")}
+
+
+def staff_line() -> str | None:
+    """A central de quem está logado (None = as duas). Fora de uma requisição (worker), None."""
+    from flask import has_request_context
+    if not has_request_context():
+        return None
+    from .auth import STAFF, load_user
+    user = load_user()
+    if not user or user["role"] not in STAFF:
+        return None
+    return user.get("service_line")
+
+
+def view_line() -> str | None:
+    """Linha que esta tela mostra: a central do login ou, para o dono, o ?line= pedido (ou None, as duas)."""
+    from flask import request
+    mine = staff_line()
+    if mine:
+        return mine
+    asked = request.args.get("line")
+    if asked and asked not in CATEGORIES_OF:
+        raise ApiError(422, "line deve ser care ou cleaning")
+    return asked or None
+
+
+def lines_for(line: str | None) -> list[str]:
+    return [line] if line else list(CATEGORIES_OF)
+
+
+def cats_for(line: str | None) -> list[str]:
+    return [c for ln in lines_for(line) for c in CATEGORIES_OF[ln]]
+
+
+def guard_line(line: str | None, what: str = "registro") -> None:
+    """Barra o acesso a um registro da outra central (404, sem revelar que existe)."""
+    mine = staff_line()
+    if mine and line and line != mine:
+        raise ApiError(404, f"{what} não encontrado")
+
+
+def guard_category(category: str | None, what: str = "registro") -> None:
+    guard_line(line_of_category(category) if category else None, what)
+
+
+def line_of_user(cur: Any, user_id: int | None) -> str | None:
+    """Central de uma pessoa: a da categoria (profissional) ou a do cadastro (equipe). None = as duas."""
+    if not user_id:
+        return None
+    cur.execute("SELECT c.category, u.service_line FROM users u LEFT JOIN caregivers c ON c.user_id = u.id "
+                "WHERE u.id = %s", (user_id,))
+    row = cur.fetchone()
+    if not row:
+        return None
+    return line_of_category(row["category"]) if row["category"] else row["service_line"]

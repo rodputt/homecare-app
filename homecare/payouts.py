@@ -14,6 +14,7 @@ from typing import Any
 
 from . import asaas
 from .audit import audit
+from .lines import cats_for, guard_line, line_of_user, staff_line
 from .http import ApiError
 from .messages import enqueue
 from .payroll import brl, compute
@@ -22,7 +23,8 @@ from .shifts import agency_tz, local_midnight, transition
 
 def approve_items(cur: Any, agency_id: int, ids: list[int], actor: dict) -> int:
     cur.execute("SELECT pi.*, sh.status AS shift_status FROM pay_items pi LEFT JOIN shifts sh ON sh.id = pi.shift_id "
-                "WHERE pi.agency_id = %s AND pi.id = ANY(%s) FOR UPDATE OF pi", (agency_id, ids))
+                "WHERE pi.agency_id = %s AND pi.id = ANY(%s) AND pi.caregiver_id IN (SELECT user_id FROM caregivers WHERE category = ANY(%s)) FOR UPDATE OF pi",
+                (agency_id, ids, cats_for(staff_line())))
     rows = cur.fetchall()
     if len(rows) != len(set(ids)):
         raise ApiError(404, "item não encontrado")
@@ -69,13 +71,16 @@ def close_period(cur: Any, period: dict, actor: dict) -> dict:
     tz = agency_tz(cur, period["agency_id"])
     lo = local_midnight(period["starts_on"], tz)
     hi = local_midnight(period["ends_on"] + timedelta(days=1), tz)
+    # Cada central fecha só a própria equipe: o período de limpeza leva só os itens das diaristas.
+    cats = cats_for(period["service_line"])
     cur.execute("UPDATE pay_items pi SET pay_period_id = %s FROM shifts sh WHERE sh.id = pi.shift_id "
                 "AND pi.agency_id = %s AND pi.status = 'approved' AND pi.pay_period_id IS NULL "
-                "AND sh.starts_at >= %s AND sh.starts_at < %s", (period["id"], period["agency_id"], lo, hi))
+                "AND sh.starts_at >= %s AND sh.starts_at < %s AND sh.required_category = ANY(%s)",
+                (period["id"], period["agency_id"], lo, hi, cats))
     included = cur.rowcount
     cur.execute("SELECT count(*) AS n FROM pay_items pi JOIN shifts sh ON sh.id = pi.shift_id "
                 "WHERE pi.agency_id = %s AND pi.status IN ('pending', 'disputed') AND sh.starts_at >= %s "
-                "AND sh.starts_at < %s", (period["agency_id"], lo, hi))
+                "AND sh.starts_at < %s AND sh.required_category = ANY(%s)", (period["agency_id"], lo, hi, cats))
     left_out = cur.fetchone()["n"]
     cur.execute("UPDATE pay_periods SET status = 'closed', closed_at = now() WHERE id = %s RETURNING *", (period["id"],))
     closed = cur.fetchone()
@@ -137,6 +142,8 @@ def get_payout(cur: Any, agency_id: int, payout_id: int) -> dict:
     p = cur.fetchone()
     if p is None:
         raise ApiError(404, "pagamento não encontrado")
+    cur.execute("SELECT service_line FROM pay_periods WHERE id = %s", (p["pay_period_id"],))
+    guard_line(cur.fetchone()["service_line"], "pagamento")
     return p
 
 
@@ -188,4 +195,5 @@ def apply_provider_status(cur: Any, provider_id: str, status: str, *, receipt_ur
         fail(cur, p, fail_reason or f"Asaas: {status}", None)
         from .messages import notify_staff
         notify_staff(cur, p["agency_id"], f"Pix do pagamento {p['id']} falhou: {fail_reason or status}. "
-                     "Confira a chave Pix e envie de novo.", f"payout-failed:{p['id']}", roles=("admin",))
+                     "Confira a chave Pix e envie de novo.", f"payout-failed:{p['id']}", roles=("admin",),
+                     line=line_of_user(cur, p["caregiver_id"]))

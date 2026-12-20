@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from .lines import line_of_category
 from .messages import enqueue, hhmm, notify_staff, when
 from .shifts import transition
 
@@ -49,7 +50,7 @@ def missing_checkins(cur: Any, agency_id: int, tz: ZoneInfo, now: datetime) -> d
             transition(cur, r, "no_show", None)
             notify_staff(cur, agency_id, f"Falta registrada: {caregiver_name} não fez check-in no plantão com "
                          f"{patient} ({when(r['starts_at'], tz)}). Se foi esquecimento, ajuste no painel.",
-                         f"noshow:{r['id']}")
+                         f"noshow:{r['id']}", line=line_of_category(r["required_category"]))
             stats["no_show"] += 1
             continue
         if enqueue(cur, phone=phone, kind="no_checkin", agency_id=agency_id, user_id=r["caregiver_id"],
@@ -59,13 +60,14 @@ def missing_checkins(cur: Any, agency_id: int, tz: ZoneInfo, now: datetime) -> d
         if r["starts_at"] < now - NO_CHECKIN_STAFF:
             stats["staff"] += notify_staff(
                 cur, agency_id, f"Sem check-in há 30 min: {caregiver_name} no plantão com {patient} "
-                f"(início {hhmm(r['starts_at'], tz)}).", f"nocheckin-staff:{r['id']}")
+                f"(início {hhmm(r['starts_at'], tz)}).", f"nocheckin-staff:{r['id']}",
+                line=line_of_category(r["required_category"]))
     return stats
 
 
 def gap_alerts(cur: Any, agency_id: int, tz: ZoneInfo, now: datetime) -> int:
     """Plantão sem cuidador confirmado a menos de 24h e a menos de 6h do início."""
-    cur.execute("SELECT sh.id, sh.starts_at, sh.status, p.name FROM shifts sh JOIN patients p ON p.id = sh.patient_id "
+    cur.execute("SELECT sh.id, sh.starts_at, sh.status, sh.required_category, p.name FROM shifts sh JOIN patients p ON p.id = sh.patient_id "
                 "WHERE sh.agency_id = %s AND sh.status IN ('open', 'offered') AND sh.starts_at > %s "
                 "AND sh.starts_at <= %s ORDER BY sh.starts_at", (agency_id, now, now + timedelta(hours=24)))
     n = 0
@@ -73,7 +75,8 @@ def gap_alerts(cur: Any, agency_id: int, tz: ZoneInfo, now: datetime) -> int:
         tier = "6h" if r["starts_at"] - now <= timedelta(hours=6) else "24h"
         state = "convocação sem resposta" if r["status"] == "offered" else "sem ninguém escalado"
         n += notify_staff(cur, agency_id, f"Buraco a menos de {tier[:-1]}h: {r['name']}, "
-                          f"{when(r['starts_at'], tz)} ({state}).", f"gap{tier}:{r['id']}")
+                          f"{when(r['starts_at'], tz)} ({state}).", f"gap{tier}:{r['id']}",
+                          line=line_of_category(r["required_category"]))
     return n
 
 

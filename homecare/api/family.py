@@ -15,6 +15,7 @@ from .. import billing
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
+from ..lines import guard_line
 from .. import elder as E
 from ..profile import photo_url
 from ..shifts import agency_tz, local_midnight
@@ -163,6 +164,7 @@ def visible_patient(cur, pid: int) -> dict:
     if row is None:
         raise not_found("idoso")
     if me_["role"] in STAFF:
+        guard_line(row["service_line"], "idoso")
         return row
     if me_["role"] == "family":
         cur.execute("SELECT 1 FROM patient_contacts WHERE patient_id = %s AND user_id = %s", (pid, me_["id"]))

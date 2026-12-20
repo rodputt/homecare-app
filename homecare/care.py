@@ -10,6 +10,7 @@ from typing import Any
 from . import geo
 from .audit import audit
 from .http import ApiError
+from .lines import line_of_category
 from .messages import enqueue, hhmm, notify_staff
 from .shifts import agency_tz, transition
 
@@ -181,7 +182,7 @@ def add_incident(cur: Any, shift: dict, actor: dict, *, severity: str, descripti
     label = {"low": "baixa", "medium": "média", "high": "ALTA"}[severity]
     text = (f"Ocorrência ({label}) com {patient} às {hhmm(inc['created_at'], tz)}, registrada por "
             f"{actor['name']}: {description[:500]}")
-    notify_staff(cur, shift["agency_id"], text, f"incident:{inc['id']}")
+    notify_staff(cur, shift["agency_id"], text, f"incident:{inc['id']}", line=line_of_category(shift["required_category"]))
     if severity == "high":
         cur.execute("SELECT id, phone FROM patient_contacts WHERE patient_id = %s AND is_responsible "
                     "AND consent_at IS NOT NULL AND phone IS NOT NULL", (shift["patient_id"],))

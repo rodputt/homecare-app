@@ -13,6 +13,7 @@ from .. import profile as P
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
+from ..lines import guard_category
 from . import api
 
 SELECT = ("SELECT u.id, u.name, c.category, c.bio, c.profile, c.profile_done_at, c.photo_updated_at "
@@ -35,7 +36,10 @@ def _visible(cur, cid: int) -> dict:
     row = cur.fetchone()
     if row is None:
         raise not_found("profissional")
-    if me_["role"] in STAFF or (me_["role"] == "caregiver" and me_["id"] == cid):
+    if me_["role"] in STAFF:
+        guard_category(row["category"], "profissional")
+        return row
+    if me_["role"] == "caregiver" and me_["id"] == cid:
         return row
     if me_["role"] == "family":
         cur.execute("SELECT 1 FROM shifts sh JOIN patient_contacts pc ON pc.patient_id = sh.patient_id "

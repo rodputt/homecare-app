@@ -15,11 +15,12 @@ from ..http import to_json
 from ..shifts import agency_tz, local_midnight
 from . import api
 
+from ..lines import cats_for, lines_for, view_line  # noqa: E402
 from ..scheduling import CATEGORIES, LINES  # noqa: E402
 COVERED = ("confirmed", "in_progress", "completed", "approved", "paid")
 
 
-def _team(cur, agency_id: int, now: datetime, tz) -> dict:
+def _team(cur, agency_id: int, now: datetime, tz, cats=CATEGORIES) -> dict:
     local = now.astimezone(tz)
     weekday, minute = local.isoweekday(), local.hour * 60 + local.minute
     week_start = local_midnight(local.date() - timedelta(days=weekday - 1), tz)
@@ -39,10 +40,10 @@ def _team(cur, agency_id: int, now: datetime, tz) -> dict:
                            AND s.starts_at < %(ws)s + interval '7 days'
                            AND s.status NOT IN ('cancelled', 'no_show')), 0)::int AS week_minutes
           FROM caregivers c JOIN users u ON u.id = c.user_id
-         WHERE c.agency_id = %(ag)s AND c.active AND u.status <> 'disabled'
+         WHERE c.agency_id = %(ag)s AND c.active AND u.status <> 'disabled' AND c.category = ANY(%(cats)s)
          ORDER BY u.name
         """,
-        {"ag": agency_id, "now": now, "wd": weekday, "min": minute, "ws": week_start})
+        {"ag": agency_id, "now": now, "wd": weekday, "min": minute, "ws": week_start, "cats": list(cats)})
     people = cur.fetchall()
     for p in people:
         if p["on_shift"]:
@@ -54,7 +55,7 @@ def _team(cur, agency_id: int, now: datetime, tz) -> dict:
         else:
             p["state"] = "off_hours"
         p["week_pct"] = round(100 * p["week_minutes"] / p["max_weekly_minutes"]) if p["max_weekly_minutes"] else 0
-    by_cat = {c: sum(1 for p in people if p["category"] == c) for c in CATEGORIES}
+    by_cat = {c: sum(1 for p in people if p["category"] == c) for c in cats}
     states = {s: sum(1 for p in people if p["state"] == s) for s in ("on_shift", "available", "time_off", "off_hours")}
     return {
         "total": len(people), "by_category": by_cat, "now": states,
@@ -65,25 +66,25 @@ def _team(cur, agency_id: int, now: datetime, tz) -> dict:
     }
 
 
-def _patients(cur, agency_id: int, today) -> dict:
+def _patients(cur, agency_id: int, today, lines=LINES) -> dict:
     cur.execute(
         """
         SELECT p.id, p.name, p.status, p.service_line,
                EXISTS (SELECT 1 FROM care_plans cp WHERE cp.patient_id = p.id AND cp.valid_from <= %(d)s
                        AND (cp.valid_to IS NULL OR cp.valid_to >= %(d)s)) AS has_plan
-          FROM patients p WHERE p.agency_id = %(ag)s ORDER BY p.name
-        """, {"ag": agency_id, "d": today})
+          FROM patients p WHERE p.agency_id = %(ag)s AND p.service_line = ANY(%(lines)s) ORDER BY p.name
+        """, {"ag": agency_id, "d": today, "lines": list(lines)})
     rows = cur.fetchall()
     active = [r for r in rows if r["status"] == "active"]
     return {
         "total": len(rows),
         "by_status": {s: sum(1 for r in rows if r["status"] == s) for s in ("active", "paused", "discharged")},
         "without_plan": [{"id": r["id"], "name": r["name"]} for r in active if not r["has_plan"]],
-        "active_by_line": {line: sum(1 for r in active if r["service_line"] == line) for line in LINES},
+        "active_by_line": {line: sum(1 for r in active if r["service_line"] == line) for line in lines},
     }
 
 
-def _coverage(cur, agency_id: int, now: datetime, tz) -> dict:
+def _coverage(cur, agency_id: int, now: datetime, tz, cats=CATEGORIES) -> dict:
     today = now.astimezone(tz).date()
     start, end = local_midnight(today, tz), local_midnight(today + timedelta(days=7), tz)
     cur.execute(
@@ -91,7 +92,8 @@ def _coverage(cur, agency_id: int, now: datetime, tz) -> dict:
         SELECT s.id, s.patient_id, p.name AS patient_name, s.starts_at, s.ends_at, s.status
           FROM shifts s JOIN patients p ON p.id = s.patient_id
          WHERE s.agency_id = %s AND s.starts_at >= %s AND s.starts_at < %s AND s.status <> 'cancelled'
-        """, (agency_id, start, end))
+           AND s.required_category = ANY(%s)
+        """, (agency_id, start, end, list(cats)))
     rows = cur.fetchall()
     days = []
     for i in range(7):
@@ -118,14 +120,15 @@ def _coverage(cur, agency_id: int, now: datetime, tz) -> dict:
     }
 
 
-def _today(cur, agency_id: int, now: datetime, tz) -> dict:
+def _today(cur, agency_id: int, now: datetime, tz, cats=CATEGORIES) -> dict:
     today = now.astimezone(tz).date()
     cur.execute(
         """
         SELECT s.status, s.starts_at, s.ends_at, a.check_in_at
           FROM shifts s LEFT JOIN attendances a ON a.shift_id = s.id
          WHERE s.agency_id = %s AND s.starts_at >= %s AND s.starts_at < %s AND s.status <> 'cancelled'
-        """, (agency_id, local_midnight(today, tz), local_midnight(today + timedelta(days=1), tz)))
+           AND s.required_category = ANY(%s)
+        """, (agency_id, local_midnight(today, tz), local_midnight(today + timedelta(days=1), tz), list(cats)))
     rows = cur.fetchall()
     late = [r for r in rows if r["status"] == "confirmed" and r["starts_at"] < now - timedelta(minutes=15)]
     return {"total": len(rows), "in_progress": sum(1 for r in rows if r["status"] == "in_progress"),
@@ -134,38 +137,40 @@ def _today(cur, agency_id: int, now: datetime, tz) -> dict:
             "late": len(late), "no_show": sum(1 for r in rows if r["status"] == "no_show")}
 
 
-def _last_30(cur, agency_id: int, now: datetime) -> dict:
+def _last_30(cur, agency_id: int, now: datetime, cats=CATEGORIES) -> dict:
     cur.execute(
         """
         SELECT count(*) FILTER (WHERE status IN ('completed', 'approved', 'paid')) AS done,
                count(*) FILTER (WHERE status = 'no_show') AS no_show,
                COALESCE(sum(extract(epoch FROM ends_at - starts_at)) FILTER
                         (WHERE status IN ('completed', 'approved', 'paid')), 0)::bigint / 3600 AS hours
-          FROM shifts WHERE agency_id = %s AND starts_at >= %s AND starts_at < %s
-        """, (agency_id, now - timedelta(days=30), now))
+          FROM shifts WHERE agency_id = %s AND starts_at >= %s AND starts_at < %s AND required_category = ANY(%s)
+        """, (agency_id, now - timedelta(days=30), now, list(cats)))
     row = cur.fetchone()
     cur.execute("SELECT count(*) AS n FROM incidents i JOIN shifts s ON s.id = i.shift_id "
-                "WHERE s.agency_id = %s AND i.created_at >= %s", (agency_id, now - timedelta(days=30)))
+                "WHERE s.agency_id = %s AND i.created_at >= %s AND s.required_category = ANY(%s)",
+                (agency_id, now - timedelta(days=30), list(cats)))
     row["incidents"] = cur.fetchone()["n"]
     return row
 
 
-def _incidents(cur, agency_id: int) -> dict:
+def _incidents(cur, agency_id: int, cats=CATEGORIES) -> dict:
     cur.execute("SELECT i.severity, count(*) AS n FROM incidents i JOIN shifts s ON s.id = i.shift_id "
-                "WHERE s.agency_id = %s AND i.resolved_at IS NULL GROUP BY i.severity", (agency_id,))
+                "WHERE s.agency_id = %s AND i.resolved_at IS NULL AND s.required_category = ANY(%s) "
+                "GROUP BY i.severity", (agency_id, list(cats)))
     by = {r["severity"]: r["n"] for r in cur.fetchall()}
     return {"open": sum(by.values()), "high": by.get("high", 0), "medium": by.get("medium", 0), "low": by.get("low", 0)}
 
 
-def _payments(cur, agency_id: int, now: datetime) -> dict:
+def _payments(cur, agency_id: int, now: datetime, cats=CATEGORIES) -> dict:
+    team = "IN (SELECT user_id FROM caregivers WHERE category = ANY(%(cats)s))"
     cur.execute(
         """
         SELECT count(*) FILTER (WHERE status = 'pending') AS pending_n,
                COALESCE(sum(total_cents) FILTER (WHERE status = 'pending'), 0) AS pending_cents,
                count(*) FILTER (WHERE status = 'approved' AND payout_id IS NULL) AS approved_n,
                COALESCE(sum(total_cents) FILTER (WHERE status = 'approved' AND payout_id IS NULL), 0) AS approved_cents
-          FROM pay_items WHERE agency_id = %s
-        """, (agency_id,))
+          FROM pay_items WHERE agency_id = %(ag)s AND caregiver_id """ + team, {"ag": agency_id, "cats": list(cats)})
     out = cur.fetchone()
     cur.execute(
         """
@@ -173,14 +178,14 @@ def _payments(cur, agency_id: int, now: datetime) -> dict:
                COALESCE(sum(net_cents) FILTER (WHERE status = 'pending'), 0) AS to_send_cents,
                count(*) FILTER (WHERE status IN ('processing', 'unknown')) AS processing_n,
                count(*) FILTER (WHERE status = 'failed') AS failed_n,
-               COALESCE(sum(net_cents) FILTER (WHERE status = 'done' AND paid_at >= %s), 0) AS paid_30d_cents
-          FROM payouts WHERE agency_id = %s
-        """, (now - timedelta(days=30), agency_id))
+               COALESCE(sum(net_cents) FILTER (WHERE status = 'done' AND paid_at >= %(since)s), 0) AS paid_30d_cents
+          FROM payouts WHERE agency_id = %(ag)s AND caregiver_id """ + team, {"since": now - timedelta(days=30), "ag": agency_id, "cats": list(cats)})
     out.update(cur.fetchone())
-    cur.execute("SELECT count(*) AS n FROM disputes WHERE agency_id = %s AND status = 'open'", (agency_id,))
+    cur.execute("SELECT count(*) AS n FROM disputes WHERE agency_id = %(ag)s AND status = 'open' AND opened_by " + team,
+                {"ag": agency_id, "cats": list(cats)})
     out["disputes_open"] = cur.fetchone()["n"]
-    cur.execute("SELECT count(*) AS n FROM caregivers WHERE agency_id = %s AND active AND pix_key IS NULL",
-                (agency_id,))
+    cur.execute("SELECT count(*) AS n FROM caregivers WHERE agency_id = %s AND active AND pix_key IS NULL "
+                "AND category = ANY(%s)", (agency_id, list(cats)))
     out["without_pix"] = cur.fetchone()["n"]
     return out
 
@@ -195,21 +200,27 @@ def _whatsapp(cur, agency_id: int, now: datetime) -> dict:
 @api.get("/analytics/overview")
 @require_role(*STAFF)
 def overview():
+    """Números da central de quem entrou; o dono vê as duas juntas ou uma só com ?line=care|cleaning."""
     me_ = current()
     ag = me_["agency_id"]
+    line = view_line()
+    cats = cats_for(line)
     with get_db().connection() as conn, conn.cursor() as cur:
         tz = agency_tz(cur, ag)
         now = datetime.now(tz)
         cur.execute("SELECT count(*) AS n FROM shifts WHERE agency_id = %s AND status IN ('open', 'offered') "
-                    "AND starts_at > %s AND starts_at < %s", (ag, now, now + timedelta(hours=24)))
+                    "AND starts_at > %s AND starts_at < %s AND required_category = ANY(%s)",
+                    (ag, now, now + timedelta(hours=24), cats))
         gaps_24h = cur.fetchone()["n"]
         data = {
-            "generated_at": now, "role": me_["role"],
-            "team": _team(cur, ag, now, tz), "patients": _patients(cur, ag, now.date()),
-            "coverage": _coverage(cur, ag, now, tz), "today": _today(cur, ag, now, tz),
-            "last_30_days": _last_30(cur, ag, now), "incidents": _incidents(cur, ag),
-            "gaps_24h": gaps_24h, "whatsapp": _whatsapp(cur, ag, now),
+            "generated_at": now, "role": me_["role"], "line": line, "staff_line": me_.get("service_line"),
+            "team": _team(cur, ag, now, tz, cats), "patients": _patients(cur, ag, now.date(), lines_for(line)),
+            "coverage": _coverage(cur, ag, now, tz, cats), "today": _today(cur, ag, now, tz, cats),
+            "last_30_days": _last_30(cur, ag, now, cats), "incidents": _incidents(cur, ag, cats),
+            "gaps_24h": gaps_24h,
         }
+        if not me_.get("service_line"):  # o registro do WhatsApp mistura as centrais: só o dono
+            data["whatsapp"] = _whatsapp(cur, ag, now)
         if me_["role"] == "admin":
-            data["payments"] = _payments(cur, ag, now)
+            data["payments"] = _payments(cur, ag, now, cats)
     return jsonify(to_json(data))

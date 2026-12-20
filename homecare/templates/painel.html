@@ -9,13 +9,13 @@
     <a href="#/idosos" data-icon="home">Clientes</a>
     <a href="#/cuidadores" data-icon="user">Profissionais</a>
     <a href="#/pagamentos" data-icon="wallet">Pagamentos</a>
-    {% if user.role == "admin" %}<a href="#/whatsapp" data-icon="chat">WhatsApp</a><a href="#/equipe" data-icon="people">Equipe</a>{% endif %}
+    {% if user.role == "admin" %}{% if not user.service_line %}<a href="#/whatsapp" data-icon="chat">WhatsApp</a>{% endif %}<a href="#/equipe" data-icon="people">Equipe</a>{% endif %}
   </nav>
-  <span class="hc-who">{{ user.name }} ·
+  <span class="hc-who">{% if user.service_line %}<span class="hc-central">{{ "Central Cleaner" if user.service_line == "cleaning" else "Central Home Care" }}</span> · {% endif %}{{ user.name }} ·
     <form method="post" action="/logout" class="hc-inline"><button class="hc-linkbtn" type="submit">Sair</button></form>
   </span>
 </header>
-<main class="hc-main" id="view" data-role="{{ user.role }}" data-uid="{{ user.id }}" data-demo="{{ '1' if demo else '' }}"></main>
+<main class="hc-main" id="view" data-role="{{ user.role }}" data-staff-line="{{ user.service_line or '' }}" data-line="{{ user.service_line or '' }}" data-uid="{{ user.id }}" data-demo="{{ '1' if demo else '' }}"></main>
 <div id="drawer-root"></div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/painel.js') }}"></script>{% endblock %}

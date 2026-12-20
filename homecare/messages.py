@@ -115,9 +115,12 @@ def enqueue(cur: Any, *, phone: str | None, kind: str, params: dict, agency_id: 
     return row["id"] if row else None
 
 
-def notify_staff(cur: Any, agency_id: int, text: str, dedupe_key: str, *, roles: tuple[str, ...] = ("admin", "coordinator")) -> int:
+def notify_staff(cur: Any, agency_id: int, text: str, dedupe_key: str, *, roles: tuple[str, ...] = ("admin", "coordinator"),
+                 line: str | None = None) -> int:
+    """Alerta para a equipe. Com `line`, só a central daquela linha recebe (e quem vê as duas, o dono)."""
     cur.execute("SELECT id, phone FROM users WHERE agency_id = %s AND role = ANY(%s) AND status = 'active' "
-                "AND phone IS NOT NULL", (agency_id, list(roles)))
+                "AND phone IS NOT NULL AND (%s::text IS NULL OR service_line IS NULL OR service_line = %s)",
+                (agency_id, list(roles), line, line))
     n = 0
     for u in cur.fetchall():
         if enqueue(cur, phone=u["phone"], kind="staff_alert", params={"text": text}, agency_id=agency_id,

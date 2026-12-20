@@ -29,6 +29,7 @@ from . import care, claudia
 from .accounts import activate
 from .audit import audit
 from .http import ApiError
+from .lines import line_of_user
 from .messages import enqueue, hhmm, notify_staff, when
 from .payroll import brl
 from .shifts import agency_tz, record_response, release
@@ -172,7 +173,7 @@ def _llm(ctx: Ctx, text: str, role: str, contact: dict | None = None, audio: boo
 
 def _family(ctx: Ctx, msg: dict) -> bool:
     cur = ctx.cur
-    cur.execute("SELECT c.id, c.name, c.relation, p.name AS patient, p.agency_id FROM patient_contacts c "
+    cur.execute("SELECT c.id, c.name, c.relation, p.name AS patient, p.agency_id, p.service_line FROM patient_contacts c "
                 "JOIN patients p ON p.id = c.patient_id WHERE c.phone = %s ORDER BY c.id LIMIT 1", (ctx.phone,))
     contact = cur.fetchone()
     if contact is None:
@@ -182,7 +183,7 @@ def _family(ctx: Ctx, msg: dict) -> bool:
         return True
     text = msg.get("text") or f"[{msg.get('kind')}]"
     notify_staff(cur, contact["agency_id"], f"Mensagem de {contact['name']} (família de {contact['patient']}, "
-                 f"{ctx.phone}): {text[:800]}", f"fwd:{ctx.inbox_id}")
+                 f"{ctx.phone}): {text[:800]}", f"fwd:{ctx.inbox_id}", line=contact["service_line"])
     enqueue(cur, phone=ctx.phone, kind="text", agency_id=contact["agency_id"],
             params={"text": "Recebemos sua mensagem e a coordenação vai responder em breve."},
             dedupe_key=f"fwd-ack:{ctx.phone}:{datetime.now(timezone.utc):%Y-%m-%dT%H}")
@@ -196,7 +197,7 @@ def _invited(ctx: Ctx, button: str) -> None:
                   "convocações, faz check-in e registra o plantão.", rows=MENU)
     elif button == "terms:help":
         notify_staff(ctx.cur, ctx.user["agency_id"], f"{ctx.user['name']} ({ctx.phone}) tem dúvidas sobre o convite.",
-                     f"terms-help:{ctx.inbox_id}")
+                     f"terms-help:{ctx.inbox_id}", line=line_of_user(ctx.cur, ctx.user["id"]))
         ctx.reply("A coordenação vai entrar em contato para tirar suas dúvidas.")
     else:
         ctx.reply("Para começar, aceite o contrato e o termo de privacidade do convite.",
@@ -288,13 +289,13 @@ def _button(ctx: Ctx, button: str) -> None:
             return ctx.reply(f"Confirmado! Plantão com {patient} {when(shift['starts_at'], ctx.tz)} confirmado.")
         if action == "late":
             notify_staff(ctx.cur, ctx.user["agency_id"], f"{ctx.user['name']} avisou que vai atrasar para o plantão "
-                         f"com {patient} ({when(shift['starts_at'], ctx.tz)}).", f"late:{sid}")
+                         f"com {patient} ({when(shift['starts_at'], ctx.tz)}).", f"late:{sid}", line=line_of_user(ctx.cur, ctx.user["id"]))
             return ctx.reply("Avisamos a coordenação. Quando chegar, mande CHEGUEI.")
         # cantgo: devolve o plantão para a fila e avisa a coordenação na hora.
         if shift["status"] in ("offered", "confirmed"):
             release(ctx.cur, shift, ctx.user, "cuidador avisou pelo WhatsApp que não vai conseguir ir")
         notify_staff(ctx.cur, ctx.user["agency_id"], f"ATENÇÃO: {ctx.user['name']} não vai ao plantão com {patient} "
-                     f"({when(shift['starts_at'], ctx.tz)}). O plantão voltou para a lista de buracos.", f"cantgo:{sid}")
+                     f"({when(shift['starts_at'], ctx.tz)}). O plantão voltou para a lista de buracos.", f"cantgo:{sid}", line=line_of_user(ctx.cur, ctx.user["id"]))
         return ctx.reply("Entendido. Avisamos a coordenação, que vai buscar outra pessoa.")
     if action == "task" and len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
         shift = _own_shift(ctx, int(parts[1]))
@@ -374,7 +375,7 @@ def _check_out(ctx: Ctx) -> None:
     if pending:
         msg += " Ficaram sem marcar: " + ", ".join(pending[:5]) + ". Se fez, avise a coordenação."
         notify_staff(ctx.cur, ctx.user["agency_id"], f"Plantão de {ctx.user['name']} com {_patient_name(ctx, done)} "
-                     f"terminou com tarefas sem marcar: {', '.join(pending[:5])}.", f"tasks-pending:{done['id']}")
+                     f"terminou com tarefas sem marcar: {', '.join(pending[:5])}.", f"tasks-pending:{done['id']}", line=line_of_user(ctx.cur, ctx.user["id"]))
     ctx.reply(msg)
 
 

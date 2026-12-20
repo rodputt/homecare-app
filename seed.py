@@ -221,6 +221,23 @@ def apply_demo_cleaning(app, db, admin_id: int) -> str | None:
             "1 visita agora para a Lia. Contas: lia@, joana@ e cliente@homecare.test (Marcos).")
 
 
+# Centrais separadas: um admin só da limpeza e um só do cuidado (o admin@ continua vendo as duas, como dono).
+CENTRALS = [
+    ("Paula, Central Cleaner (teste)", "central.limpeza" + DOMAIN, "cleaning", "+5511900000092"),
+    ("Rafael, Central Home Care (teste)", "central.cuidado" + DOMAIN, "care", "+5511900000093"),
+]
+
+
+def apply_demo_centrals(db, agency_id: int) -> int:
+    n = 0
+    for name, email, line, phone in CENTRALS:
+        if not db.query("SELECT 1 FROM users WHERE email = %s", (email,)):
+            db.query("INSERT INTO users (agency_id, role, name, email, phone, status, service_line) "
+                     "VALUES (%s, 'admin', %s, %s, %s, 'active', %s)", (agency_id, name, email, phone, line))
+            n += 1
+    return n
+
+
 PHONE_ENV = {  # variável -> conta de teste que recebe o celular real
     "SEED_CAREGIVER_PHONE": ("users", "ana" + DOMAIN),
     "SEED_ADMIN_PHONE": ("users", "admin" + DOMAIN),
@@ -398,6 +415,8 @@ def main() -> int:
             cleaning = apply_demo_cleaning(app, db, admin[0]["id"]) if admin else None
             profiles = apply_demo_profiles(db)
             nights = apply_demo_family_history(db)
+            ag = db.query("SELECT agency_id FROM users WHERE email = %s", ("admin" + DOMAIN,))
+            centrals = apply_demo_centrals(db, ag[0]["agency_id"]) if ag else 0
             companion = apply_demo_companion(db)
             db.close()
             if companion:
@@ -408,11 +427,13 @@ def main() -> int:
                 print(f"Perfis de exemplo preenchidos: {profiles}.")
             if cleaning:
                 print(cleaning)
+            if centrals:
+                print("Centrais separadas: central.limpeza@ e central.cuidado@homecare.test.")
             if changed:
                 print("Telefones da demonstração atualizados: " + ", ".join(changed))
             if billed:
                 print(f"Valor por hora e pagador definidos em {billed} idosos da demonstração.")
-            if not changed and not billed and not cleaning and not profiles and not nights and not companion:
+            if not changed and not billed and not cleaning and not profiles and not nights and not centrals and not companion:
                 print("Já existem contas de teste (@homecare.test). Nada a fazer.")
             return 0
         agency = db.query("SELECT id FROM agencies ORDER BY id LIMIT 1")
@@ -521,6 +542,7 @@ def main() -> int:
         changed = apply_demo_phones(db)
         apply_demo_billing(db)
         cleaning = apply_demo_cleaning(app, db, admin_id)
+        apply_demo_centrals(db, agency_id)
         apply_demo_profiles(db)
         apply_demo_companion(db)
 
@@ -531,6 +553,7 @@ def main() -> int:
           "e familia@homecare.test (sobrinha da Dona Lúcia).")
     if cleaning:
         print(cleaning)
+    print("Centrais separadas: central.limpeza@ e central.cuidado@homecare.test (admin@ vê as duas).")
     print("Com DEMO_MODE=1, entre por /entrar sem senha. Sem DEMO_MODE, use o código por WhatsApp (simulado).")
     if changed:
         print("Telefones reais da demonstração: " + ", ".join(changed))

@@ -483,6 +483,10 @@ body.hc-line-cleaning .hc-tabbar a[aria-current="page"] { background: var(--hc-c
 .hc-chip.hc-linechip::before { background: var(--hc-accent); }
 .hc-chip.hc-linechip.line-cleaning::before { background: var(--hc-cleaning); box-shadow: 0 0 0 1px var(--hc-cleaning-ink); }
 
+/* Painel de uma central só: o nome da central ao lado de quem entrou. Na limpeza, com a bolinha amarela. */
+.hc-central { color: var(--hc-text); font-weight: 600; }
+.hc-line-cleaning .hc-central::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--hc-cleaning); }
+
 /* ==========================================================================
    Só dentro do app nativo (EcaApp-iOS no User-Agent): o app tem a própria barra de abas e a própria
    barra de status, então o site esconde a dele e não reserva espaço embaixo.
