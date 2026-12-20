@@ -24,6 +24,7 @@ from .http import ApiError, body, csrf_guard
 
 bp = Blueprint("nativo", __name__)
 
+APP_MARK = re.compile(r"\bEcaApp-(iOS|Android)/")
 APP_AGENT = re.compile(r"\bEcaApp-(iOS|Android)/(\d+)\.(\d+)(?:\.(\d+))?")
 TABS_SINCE = (1, 0, 1)  # desta versão em diante o app lê as abas em /app/abas
 TERMS_VERSION = "2026-12-19"
@@ -32,7 +33,8 @@ REVIEW_EMAIL_DEFAULT = "ana@homecare.test"
 
 
 def is_app() -> bool:
-    return bool(APP_AGENT.search(request.headers.get("User-Agent", "")))
+    # Qualquer versão (até uma ilegível) é o app: nunca tratar como navegador.
+    return bool(APP_MARK.search(request.headers.get("User-Agent", "")))
 
 
 def reads_tabs() -> bool:
