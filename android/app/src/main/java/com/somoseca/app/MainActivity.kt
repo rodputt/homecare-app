@@ -155,6 +155,7 @@ class MainActivity : AppCompatActivity() {
             itemIconTintList = ContextCompat.getColorStateList(this@MainActivity, R.color.tab_item)
             itemTextColor = ContextCompat.getColorStateList(this@MainActivity, R.color.tab_item)
             labelVisibilityMode = BottomNavigationView.LABEL_VISIBILITY_LABELED
+            isItemActiveIndicatorEnabled = false   // sem a pílula lilás do Material: só o ícone e o texto, como no iPhone
             visibility = View.GONE
             setOnItemSelectedListener { item -> if (!settingTab) choose(shown[item.itemId]); true }
             setOnItemReselectedListener { item -> choose(shown[item.itemId]) }

@@ -639,7 +639,7 @@ body.hc-line-cleaning .hc-badges .hc-ic { color: var(--hc-cleaning-ink); }
 
 /* Aviso "Complete seu perfil" no Hoje: linha cinza-claro com a foto (ou iniciais) e seta. */
 .hc .hc-nudge { display: flex; align-items: center; gap: var(--hc-space-3); padding: 12px 16px; color: var(--hc-text); text-decoration: none; background: var(--hc-accent-soft); border: 1px solid color-mix(in srgb, var(--hc-accent) 35%, transparent); border-radius: var(--hc-radius-piece); }
-.hc-nudge > span { flex: 1; }
+.hc-nudge > span:not(.hc-avatar) { flex: 1; }
 .hc-nudge small { display: block; color: var(--hc-muted); font-size: var(--hc-step--1); }
 body.hc-line-cleaning .hc-nudge { background: var(--hc-cleaning-soft); border-color: var(--hc-cleaning); }
 
