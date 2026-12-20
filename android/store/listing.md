@@ -67,9 +67,9 @@ A Eça não é um serviço de emergência. Em caso de urgência, ligue 192.
 
 | Item | Tamanho | Situação |
 |---|---|---|
-| Ícone | 512 x 512 PNG | Use `ios/Eca/Assets.xcassets/AppIcon.appiconset/icon-1024.png` reduzido |
-| Imagem de destaque | 1024 x 500 | **A fazer**: fundo branco, logo Eça e a frase "A casa continua sua." |
-| Capturas do celular | 2 a 8, 1080 x 1920 ou maiores | As do iPhone servem se forem cortadas para 9:16; melhor tirar no emulador |
+| Ícone | 512 x 512 PNG | Pronto: `media/icone-512.png` |
+| Imagem de destaque | 1024 x 500 | Pronta: `media/destaque-1024x500.png` |
+| Capturas do celular | 2 a 8, 1080 x 1920 ou maiores | Prontas, 1080 x 1920, dados fictícios: `media/1-hoje.png` a `media/5-familia.png` |
 
 ## Conteúdo do app (Play Console → Política → Conteúdo do app)
 
@@ -94,8 +94,8 @@ A Eça não é um serviço de emergência. Em caso de urgência, ligue 192.
 O app registra a presença do cuidador ou da diarista na casa atendida. Do check-in ao check-out de um plantão, um serviço em primeiro plano do tipo localização envia a posição à coordenação a cada 5 minutos ou 300 metros, com a notificação "Plantão em andamento" visível o tempo todo. O serviço começa quando a pessoa toca em check-in com o app aberto e termina no check-out. O app não pede acesso à localização em segundo plano.
 ```
 
-Vídeo: grave a tela do celular (ou do emulador) entrando com o código de revisão, fazendo o check-in, saindo do
-app (a notificação aparece) e fazendo o check-out (a notificação some). Suba no YouTube como "não listado".
+Vídeo: `media/video-localizacao.mp4` (57 s, dados fictícios): check-in, pedido de localização, app em segundo plano com
+a notificação "Plantão em andamento" e check-out. O Play Console pede um link: suba no YouTube como "não listado".
 
 ### Segurança dos dados
 

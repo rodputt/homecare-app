@@ -155,6 +155,7 @@ class ShiftService : Service(), LocationListener {
             .setContentTitle(getString(R.string.shift_title))
             .setContentText(getString(R.string.shift_text))
             .setOngoing(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)   // sem os 10 s de espera do Android 12+
             .setContentIntent(open)
             .build()
     }
