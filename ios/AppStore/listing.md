@@ -207,6 +207,10 @@ The terms tell people to call 192 (ambulance) in an emergency.
 
 ## Antes de enviar
 
+**A partir da 1.0.1, desligue as contas de teste antes de mandar à revisão**: `DEMO_MODE=0` no Heroku. Com ele ligado,
+a tela de entrada do app 1.0.1 mostra todas as contas de teste, inclusive a de admin, para o revisor e para qualquer
+pessoa que baixar o app. A 1.0.0 nunca mostra a lista.
+
 1. **Publicar o site com as páginas novas** (privacidade, termos, suporte, excluir conta, entrada da revisão):
    juntar o PR no main, que o Heroku publica sozinho.
 2. **Config vars no Heroku**: `REVIEW_CODE` (o código da revisão), `SUPPORT_EMAIL` (um e-mail de contato, que

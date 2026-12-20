@@ -3,6 +3,11 @@
 Rascunho de 19/12/2026. Os textos seguem os do iPhone (`ios/AppStore/listing.md`), ajustados aos campos do Play
 Console. Linhas marcadas **Você** pedem algo que só você tem.
 
+## Antes de qualquer teste ou envio: contas de teste
+
+O app 1.0.1 mostra todas as contas de teste na tela de entrada, inclusive a de admin, enquanto o Heroku tiver
+`DEMO_MODE=1`. Desligue (`DEMO_MODE=0`) antes de convidar testadores ou enviar à revisão do Google.
+
 ## Antes de tudo: o tipo da conta
 
 O Google exige um **teste fechado com pelo menos 12 testadores, por 14 dias seguidos**, antes de liberar a
