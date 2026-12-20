@@ -109,6 +109,9 @@ def enqueue(cur: Any, *, phone: str | None, kind: str, params: dict, agency_id: 
         "ON CONFLICT (dedupe_key) DO NOTHING RETURNING id",
         (agency_id, user_id, phone, kind, Jsonb(params), dedupe_key, shift_id, offer_id, not_before))
     row = cur.fetchone()
+    if row and not not_before:
+        from .whatsapp import wake_worker
+        wake_worker(cur)
     return row["id"] if row else None
 
 
