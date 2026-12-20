@@ -21,7 +21,7 @@
 
   const routes = { hoje: today, idoso: patientTab, equipe: teamTab, pagamentos: payTab,
                    entrevista: (pid) => interview(pid, false), "editar-perfil": (pid) => interview(pid, true),
-                   profissional: caregiverPage };
+                   profissional: caregiverPage, companhia: companionPage, "pedir-companhia": companionForm };
 
   async function render() {
     let [name, arg] = location.hash.replace(/^#\//, "").split("/");
@@ -43,7 +43,7 @@
     }
     document.body.classList.toggle("hc-interviewing", name === "entrevista" || name === "editar-perfil");
     for (const a of document.querySelectorAll(".hc-tabbar a")) {
-      const tab = name === "profissional" ? "equipe" : name;
+      const tab = name === "profissional" ? "equipe" : name === "companhia" || name === "pedir-companhia" ? "hoje" : name;
       if (a.getAttribute("href") === `#/${tab}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
     clear(view, empty("Carregando…"));
@@ -78,6 +78,15 @@
       if (open) parts.splice(1, 0, h("a", { class: "hc-nudge", href: "#/pagamentos" }, icon("wallet"),
         h("span", {}, h("strong", {}, `${money(open)} em aberto`), h("small", {}, "Toque para pagar")), icon("arrow")));
     } catch (_) { /* sem faturas */ }
+    // Companhia: visita curta (conversa, consulta, mercado) feita por alguém da equipe. Só no cuidado.
+    if (!CLEANING) {
+      const comp = await get("/api/v1/family/companion").catch(() => null);
+      const next = comp && comp.patients.flatMap((c) => c.upcoming)[0];
+      parts.splice(2, 0, h("a", { class: "hc-nudge", href: "#/companhia" }, icon("chat"),
+        h("span", {}, h("strong", {}, "Companhia"), h("small", {}, next
+          ? `${next.purpose_label} · ${dayTime(next.starts_at)}`
+          : "Conversa, consulta, mercado")), icon("arrow")));
+    }
     // No app nativo a barra de abas do site fica escondida: estes atalhos levam às outras seções.
     const p = d.patients[0];
     parts.push(h("ul", { class: "hc-rows hc-only-nativo" },
@@ -126,6 +135,100 @@
           h("a", { href: `#/profissional/${t.id}` }, avatar(t, "md"), t.name.split(" ")[0])))));
     }
     return parts;
+  }
+
+  /* ------------------------------------------------------------------------------------------ Companhia */
+  // Visita curta pedida pela família (modelo "Pals"): alguém da equipe para conversar, levar à consulta,
+  // ir ao mercado, passear ou ajudar com o celular. Sem banho, troca ou remédio.
+  const COMP_STATUS = { open: "procurando", offered: "convidando", confirmed: "confirmada", in_progress: "agora",
+                        completed: "feita", approved: "feita", paid: "feita", no_show: "não aconteceu" };
+  const COMP_DOT = { open: "offered", offered: "offered", confirmed: "confirmed", in_progress: "in_progress",
+                     completed: "completed", approved: "completed", paid: "completed", no_show: "no_show" };
+  let companion = null;
+
+  async function companionPage() {
+    companion = await get("/api/v1/family/companion");
+    const icons = Object.fromEntries(companion.purposes.map((p) => [p.value, p.icon]));
+    const parts = [h("a", { class: "hc-linkbtn hc-backlink", href: "#/hoje" }, "← Hoje"), h("h1", {}, "Companhia"),
+      h("p", { class: "hc-muted" }, "Alguém da equipe por algumas horas.")];
+    for (const c of companion.patients) {
+      if (companion.patients.length > 1) parts.push(h("h2", {}, shortName(c.patient_name)));
+      parts.push(h("a", { class: "hc-btn hc-block", href: `#/pedir-companhia/${c.patient_id}` }, icon("chat"), "Pedir companhia"));
+      parts.push(h("h2", {}, "Próximas"), c.upcoming.length
+        ? h("ul", { class: "hc-rows" }, c.upcoming.map((v) => h("li", {}, h("div", { class: "hc-rowlink hc-comp" },
+            icon(icons[v.purpose] || "chat"),
+            h("span", {}, v.purpose_label, " ", chip(COMP_DOT[v.status], COMP_STATUS[v.status]),
+              h("small", {}, `${dayTime(v.starts_at)}–${time(v.ends_at)}${v.caregiver ? " · " + v.caregiver.name.split(" ")[0] : ""}`)),
+            v.can_cancel ? h("button", { class: "hc-linkbtn", type: "button",
+              onclick: (e) => act(e.target, () => post(`/api/v1/family/companion/${v.id}/cancel`).then(companionPage), "Visita cancelada") }, "Cancelar") : null))))
+        : empty("Nenhuma marcada."));
+      if (c.past.length) {
+        parts.push(h("h2", {}, "Feitas"), h("ul", { class: "hc-rows" }, c.past.map((v) => h("li", {}, h("div", { class: "hc-rowlink hc-comp" },
+          v.caregiver ? avatar(v.caregiver, "sm") : icon(icons[v.purpose] || "chat"),
+          h("span", {}, `${v.purpose_label} · ${v.caregiver ? v.caregiver.name.split(" ")[0] : "Equipe"}`, h("small", {}, dayTime(v.starts_at))),
+          v.can_rate ? stars(v) : v.rating ? h("span", { class: "hc-stars is-done", "aria-label": `${v.rating} de 5` },
+            [1, 2, 3, 4, 5].map((n) => icon("star", n <= v.rating ? "is-on" : ""))) : null)))));
+      }
+      parts.push(h("details", {}, h("summary", {}, icon("help"), h("span", {}, "Como funciona")),
+        h("div", { class: "hc-metas" },
+          meta("wallet", `${money(c.hourly_cents)} por hora, na mesma fatura`),
+          meta("people", "Alguém da equipe, perto e livre"),
+          meta("x", "Sem banho, troca ou remédio"),
+          meta("timer", "Peça com 12h de antecedência; cancele até 2h antes"))));
+    }
+    if (!companion.patients.length) parts.push(empty("Companhia é para famílias do Home Care."));
+    clear(view, ...parts);
+  }
+
+  function stars(v) {
+    const box = h("span", { class: "hc-stars", role: "group", "aria-label": "Avaliar a visita" });
+    for (let n = 1; n <= 5; n++) {
+      box.append(h("button", { class: "hc-iconbtn", type: "button", "aria-label": `${n} de 5`,
+        onclick: (e) => act(e.currentTarget, () => post(`/api/v1/family/companion/${v.id}/rating`, { stars: n }).then(companionPage), "Obrigado") },
+        icon("star")));
+    }
+    return box;
+  }
+
+  async function companionForm(pid) {
+    companion = companion || await get("/api/v1/family/companion");
+    const c = companion.patients.find((x) => x.patient_id === pid) || companion.patients[0];
+    if (!c) { location.hash = "#/companhia"; return; }
+    let purpose = null;
+    const opts = companion.purposes.map((p) => {
+      const b = h("button", { class: "hc-option", type: "button", "aria-pressed": "false" }, icon(p.icon), p.label);
+      b.addEventListener("click", () => { purpose = p.value; for (const o of opts) o.setAttribute("aria-pressed", String(o === b)); sync(); });
+      return b;
+    });
+    const tomorrow = HC.localDate(new Date(Date.now() + 86400000));
+    const day = h("input", { type: "date", name: "date", required: "", min: tomorrow, value: tomorrow });
+    const start = h("input", { type: "time", name: "start", required: "", min: "07:00", max: "20:00", step: "1800", value: "14:00" });
+    const dur = h("select", { name: "minutes" }, companion.durations.map((m) => h("option", { value: String(m) }, `${m / 60}h`)));
+    dur.value = "120";
+    const note = h("textarea", { name: "note", rows: "3", maxlength: "300", placeholder: "Ex.: consulta às 15h no Hospital…" });
+    const cost = h("p", { class: "hc-meta" }, icon("wallet"), h("span"));
+    const send = h("button", { class: "hc-btn hc-block", type: "submit", disabled: "" }, icon("check"), "Pedir");
+    function sync() {
+      cost.lastChild.textContent = `${money(c.hourly_cents * parseInt(dur.value, 10) / 60)} · só o tempo da visita`;
+      send.disabled = !purpose;
+    }
+    dur.addEventListener("change", sync);
+    const form = h("form", { class: "hc-stack" },
+      h("div", { class: "hc-options" }, opts),
+      HC.field("Dia", day), HC.field("Começa", start), HC.field("Duração", dur), HC.field("Recado (opcional)", note),
+      cost, send);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      act(send, async () => {
+        const v = await post(`/api/v1/family/patients/${c.patient_id}/companion`,
+          { date: day.value, start: start.value, minutes: parseInt(dur.value, 10), purpose, note: note.value.trim() || null });
+        toast(v.status === "offered" ? "Pedido feito. Já convidamos alguém da equipe." : "Pedido feito. A coordenação vai escalar alguém.");
+        location.hash = "#/companhia";
+      });
+    });
+    sync();
+    clear(view, h("a", { class: "hc-linkbtn hc-backlink", href: "#/companhia" }, "← Companhia"),
+      h("h1", {}, "Pedir companhia"), h("p", { class: "hc-muted" }, `Para ${shortName(c.patient_name)}. O que vai ser?`), form);
   }
 
   /* ------------------------------------------------------------------------------------- Perfil do idoso */

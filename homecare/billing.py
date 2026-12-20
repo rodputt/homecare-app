@@ -56,7 +56,7 @@ def _billable(cur: Any, agency_id: int, starts_on: date, ends_on: date, patient_
     """Plantões concluídos no período, ainda fora de qualquer fatura, com os minutos realizados."""
     tz = agency_tz(cur, agency_id)
     lo, hi = local_midnight(starts_on, tz), local_midnight(ends_on + timedelta(days=1), tz)
-    sql = ("SELECT s.id AS shift_id, s.patient_id, s.starts_at, s.ends_at, "
+    sql = ("SELECT s.id AS shift_id, s.patient_id, s.starts_at, s.ends_at, s.purpose, "
            "GREATEST(0, round(extract(epoch FROM a.check_out_at - a.check_in_at) / 60))::int AS minutes "
            "FROM shifts s JOIN attendances a ON a.shift_id = s.id "
            "WHERE s.agency_id = %s AND s.status = ANY(%s) AND s.starts_at >= %s AND s.starts_at < %s "
@@ -84,27 +84,36 @@ def payer_problem(payer: dict | None) -> str | None:
 
 
 def price(patient: dict, shifts: list[dict]) -> dict:
-    """Quanto cobrar: por visita quando o cliente tem preço por visita (limpeza), senão por hora realizada."""
+    """Quanto cobrar: por visita quando o cliente tem preço por visita (limpeza), senão por hora realizada.
+    Visita de companhia (motivo preenchido) vale o valor por hora de companhia."""
+    from .companion import hourly_cents as companion_cents
     minutes = sum(s["minutes"] for s in shifts)
     visit = patient.get("billing_visit_cents")
     if visit:
         return {"minutes": minutes, "visits": len(shifts), "visit_cents": visit, "hourly_cents": None,
                 "amount_cents": len(shifts) * visit, "per_shift": lambda s: visit}
     rate = patient.get("billing_hourly_cents")
+    companion = companion_cents(patient)
+
+    def per_shift(s: dict) -> int:
+        return round(s["minutes"] * ((companion if s.get("purpose") else rate) or 0) / 60)
+
     return {"minutes": minutes, "visits": None, "visit_cents": None, "hourly_cents": rate,
-            "amount_cents": round(minutes * (rate or 0) / 60), "per_shift": lambda s: round(s["minutes"] * (rate or 0) / 60)}
+            "amount_cents": sum(per_shift(s) for s in shifts), "per_shift": per_shift}
 
 
-def no_price_problem(patient: dict) -> str | None:
+def no_price_problem(patient: dict, shifts: list[dict] | None = None) -> str | None:
     if patient.get("billing_visit_cents") or patient.get("billing_hourly_cents"):
         return None
+    if shifts and all(s.get("purpose") for s in shifts):
+        return None  # só companhia: vale o valor por hora de companhia
     return "sem valor por visita" if patient.get("service_line") == "cleaning" else "sem valor por hora"
 
 
 def preview(cur: Any, agency_id: int, starts_on: date, ends_on: date, line: str | None = None) -> list[dict]:
     """O que cada família deve no período: plantões ainda não faturados x valor/hora do idoso."""
-    cur.execute("SELECT id, name, billing_hourly_cents, billing_visit_cents, service_line, status FROM patients "
-                "WHERE agency_id = %s AND (%s::text IS NULL OR service_line = %s) "
+    cur.execute("SELECT id, name, billing_hourly_cents, billing_visit_cents, billing_companion_cents, service_line, status "
+                "FROM patients WHERE agency_id = %s AND (%s::text IS NULL OR service_line = %s) "
                 "ORDER BY name", (agency_id, line, line))
     patients = cur.fetchall()
     by_patient: dict[int, list[dict]] = {}
@@ -124,7 +133,7 @@ def preview(cur: Any, agency_id: int, starts_on: date, ends_on: date, line: str 
             "patient_id": p["id"], "patient_name": p["name"], "service_line": p["service_line"],
             "shifts": len(shifts), "minutes": pr["minutes"],
             "hourly_cents": pr["hourly_cents"], "visit_cents": pr["visit_cents"], "amount_cents": pr["amount_cents"],
-            "payer_name": payer and payer["name"], "problem": no_price_problem(p) or payer_problem(payer),
+            "payer_name": payer and payer["name"], "problem": no_price_problem(p, shifts) or payer_problem(payer),
             "invoice": existing,
         })
     return out
@@ -138,10 +147,10 @@ def create_draft(cur: Any, agency_id: int, patient_id: int, starts_on: date, end
         raise ApiError(404, "idoso não encontrado")
     from .lines import guard_line
     guard_line(patient["service_line"], "cliente")
-    if no_price_problem(patient):
+    shifts = _billable(cur, agency_id, starts_on, ends_on, patient_id)
+    if no_price_problem(patient, shifts):
         what = "por visita" if patient["service_line"] == "cleaning" else "por hora"
         raise ApiError(422, f"{patient['name']}: defina o valor {what} cobrado do cliente")
-    shifts = _billable(cur, agency_id, starts_on, ends_on, patient_id)
     if not shifts:
         raise ApiError(409, f"{patient['name']}: nenhum plantão realizado e ainda não cobrado no período")
     pr = price(patient, shifts)

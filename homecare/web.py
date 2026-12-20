@@ -64,7 +64,11 @@ def home_for(user: dict | None) -> str:
 
 @bp.get("/")
 def index():
-    return redirect(home_for(load_user()))
+    """Quem chega pelo navegador sem sessão vê a landing; quem já entrou e o app nativo vão direto para o app."""
+    user = load_user()
+    if user or is_app():
+        return redirect(home_for(user))
+    return render_template("landing.html")
 
 
 @bp.get("/entrar")

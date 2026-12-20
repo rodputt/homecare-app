@@ -340,6 +340,39 @@ def apply_demo_family_history(db) -> int:
     return n
 
 
+def apply_demo_companion(db) -> str | None:
+    """Companhia (fase 1): Ana e Carla topam visitas de companhia, e a Dona Lúcia ganha uma visita de companhia
+    feita há 3 dias (Carla levou à consulta), ainda sem nota, para a Rita (familia@) avaliar. Roda uma vez:
+    se já existe alguma visita de companhia, não mexe em nada (nem em quem desligou a companhia)."""
+    from homecare.payroll import create_pay_item
+    if db.query("SELECT 1 FROM shifts WHERE purpose IS NOT NULL LIMIT 1"):
+        return None
+    db.query("UPDATE caregivers c SET does_companion = true FROM users u WHERE u.id = c.user_id AND u.email = ANY(%s)",
+             (["ana" + DOMAIN, "carla" + DOMAIN],))
+    rows = db.query("SELECT id, agency_id FROM patients WHERE name = 'Dona Lúcia Fernandes'")
+    carla = db.query("SELECT id FROM users WHERE email = %s", ("carla" + DOMAIN,))
+    if not rows or not carla:
+        return "Companhia: Ana e Carla fazem visitas de companhia."
+    day = datetime.now(TZ).date() - timedelta(days=3)
+    starts = datetime(day.year, day.month, day.day, 14, tzinfo=TZ)
+    ends = starts + timedelta(hours=2)
+    with db.connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM shifts WHERE caregiver_id = %s AND status <> 'cancelled' AND starts_at < %s AND ends_at > %s",
+                    (carla[0]["id"], ends, starts))
+        if cur.fetchone():
+            return "Companhia: Ana e Carla fazem visitas de companhia."
+        cur.execute("INSERT INTO shifts (agency_id, patient_id, starts_at, ends_at, required_category, caregiver_id, status, "
+                    "purpose, family_note) VALUES (%s, %s, %s, %s, 'cuidador', %s, 'completed', 'consulta', %s) RETURNING *",
+                    (rows[0]["agency_id"], rows[0]["id"], starts, ends, carla[0]["id"], "Cardiologista às 14h30, levar os exames"))
+        sh = cur.fetchone()
+        cur.execute("INSERT INTO attendances (shift_id, check_in_at, check_out_at, method) VALUES (%s, %s, %s, 'app')",
+                    (sh["id"], starts - timedelta(minutes=5), ends + timedelta(minutes=3)))
+        cur.execute("INSERT INTO care_notes (shift_id, author_id, body, source) VALUES (%s, %s, %s, 'app')",
+                    (sh["id"], carla[0]["id"], "Consulta tranquila. O médico manteve os remédios; exames de volta na pasta."))
+        create_pay_item(cur, sh)
+    return "Companhia: Ana e Carla fazem companhia; 1 visita de companhia feita com a Dona Lúcia (para a Rita avaliar)."
+
+
 def apply_demo_phones(db) -> list[str]:
     """Troca os telefones fictícios pelos reais das variáveis SEED_*_PHONE. Devolve o que mudou."""
     from homecare.http import normalize_phone
@@ -384,7 +417,10 @@ def main() -> int:
             nights = apply_demo_family_history(db)
             ag = db.query("SELECT agency_id FROM users WHERE email = %s", ("admin" + DOMAIN,))
             centrals = apply_demo_centrals(db, ag[0]["agency_id"]) if ag else 0
+            companion = apply_demo_companion(db)
             db.close()
+            if companion:
+                print(companion)
             if nights:
                 print(f"Noites realizadas com a Dona Lúcia (demo da família): {nights}.")
             if profiles:
@@ -397,7 +433,7 @@ def main() -> int:
                 print("Telefones da demonstração atualizados: " + ", ".join(changed))
             if billed:
                 print(f"Valor por hora e pagador definidos em {billed} idosos da demonstração.")
-            if not changed and not billed and not cleaning and not profiles and not nights and not centrals:
+            if not changed and not billed and not cleaning and not profiles and not nights and not centrals and not companion:
                 print("Já existem contas de teste (@homecare.test). Nada a fazer.")
             return 0
         agency = db.query("SELECT id FROM agencies ORDER BY id LIMIT 1")
@@ -508,6 +544,7 @@ def main() -> int:
         cleaning = apply_demo_cleaning(app, db, admin_id)
         apply_demo_centrals(db, agency_id)
         apply_demo_profiles(db)
+        apply_demo_companion(db)
 
         db.close()
     print(f"Pronto: {len(cg_ids)} profissionais, {len(pids)} idosos, {filled} plantões escalados, "

@@ -130,6 +130,8 @@ class CandidateInfo:
     past_visits_to_patient: int = 0
     # Dias (data local) em que ele já vai à mesma casa na semana do plantão analisado.
     days_at_patient: set[date] = field(default_factory=set)
+    # Topou fazer visitas de companhia (conversa, consulta, mercado). Só quem topou recebe esse convite.
+    does_companion: bool = False
 
 
 @dataclass
@@ -142,6 +144,8 @@ class ShiftInfo:
     preferred_caregiver_id: int | None = None
     # Plantão começando logo: vale a distância de onde o cuidador está agora, não da casa dele.
     use_live: bool = False
+    # Visita de companhia (motivo preenchido): só para quem faz companhia.
+    companion: bool = False
 
 
 @dataclass
@@ -232,6 +236,8 @@ def check_candidate(shift: ShiftInfo, c: CandidateInfo, tz: ZoneInfo) -> Verdict
         blockers.append("cuidador inativo" if shift.required_category != "diarista" else "diarista inativa")
     if c.category not in CAN_COVER.get(shift.required_category, frozenset()):
         blockers.append(f"categoria {c.category} não atende plantão de {shift.required_category}")
+    if shift.companion and not c.does_companion:
+        blockers.append("não faz visitas de companhia")
     for t0, t1 in c.time_off:
         if overlaps(shift.starts_at, shift.ends_at, t0, t1):
             blockers.append("folga ou afastamento no período")

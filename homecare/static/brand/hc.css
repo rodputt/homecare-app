@@ -772,3 +772,19 @@ a.hc-nextcard-line span { text-decoration: underline; text-decoration-color: var
 .hc-backlink { justify-self: start; }
 .hc-profile-page .hc-panel > * + * { margin-top: 0; }
 .hc-profile-page .hc-quiet { font-size: var(--hc-step--1); padding: 14px 16px; }
+
+/* Companhia (app da família): linha da visita sem seta (não leva a outra tela) e estrelas para avaliar. */
+.hc .hc-rowlink.hc-comp { flex-wrap: wrap; cursor: default; }
+.hc .hc-rowlink.hc-comp::after { display: none; }
+.hc-comp > span:not(.hc-stars):not(.hc-avatar) { flex: 1; min-width: 0; }
+.hc-comp > .hc-linkbtn { margin-left: auto; }
+.hc-stars { display: flex; gap: 2px; flex-basis: 100%; justify-content: flex-end; }
+.hc-stars.is-done { flex-basis: auto; }
+.hc .hc-stars .hc-iconbtn { width: 40px; height: 40px; background: transparent; border-color: transparent; color: var(--hc-muted); }
+.hc .hc-stars .hc-iconbtn:hover, .hc .hc-stars .hc-iconbtn:focus-visible { color: var(--hc-text); border-color: var(--hc-line); }
+.hc-stars .hc-ic { width: 20px; height: 20px; color: var(--hc-muted); }
+.hc-stars .hc-ic.is-on { color: var(--hc-text); fill: currentColor; }
+.hc-card.hc-compcard { display: flex; align-items: center; gap: var(--hc-space-4); cursor: pointer; }
+.hc-compcard > span { display: grid; gap: 2px; flex: 1; }
+.hc-compcard small { font-size: var(--hc-step--1); }
+.hc-compcard input { width: 22px; height: 22px; flex: none; accent-color: var(--hc-text); }

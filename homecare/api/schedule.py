@@ -17,7 +17,8 @@ from . import api
 
 SHIFT_SELECT = (
     "SELECT sh.id, sh.patient_id, p.name AS patient_name, sh.starts_at, sh.ends_at, sh.required_category, "
-    "sh.caregiver_id, u.name AS caregiver_name, sh.status, sh.cancel_reason, sh.slot_id "
+    "sh.caregiver_id, u.name AS caregiver_name, sh.status, sh.cancel_reason, sh.slot_id, sh.purpose, sh.family_note, "
+    "sh.rating "
     "FROM shifts sh JOIN patients p ON p.id = sh.patient_id LEFT JOIN users u ON u.id = sh.caregiver_id "
 )
 MAX_RANGE_DAYS = 62

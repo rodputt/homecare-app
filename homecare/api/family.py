@@ -35,7 +35,7 @@ def _day(cur, patient: dict, tz, now: datetime) -> dict:
     today = now.astimezone(tz).date()
     start, end = local_midnight(today, tz), local_midnight(today + timedelta(days=1), tz)
     cur.execute(
-        "SELECT sh.id, sh.starts_at, sh.ends_at, sh.status, u.name AS caregiver_name, a.check_in_at, a.check_out_at "
+        "SELECT sh.id, sh.starts_at, sh.ends_at, sh.status, sh.purpose, u.name AS caregiver_name, a.check_in_at, a.check_out_at "
         "FROM shifts sh LEFT JOIN users u ON u.id = sh.caregiver_id LEFT JOIN attendances a ON a.shift_id = sh.id "
         "WHERE sh.patient_id = %s AND sh.status <> 'cancelled' AND sh.starts_at < %s AND sh.ends_at > %s "
         "ORDER BY sh.starts_at", (patient["id"], end, start))
@@ -46,7 +46,8 @@ def _day(cur, patient: dict, tz, now: datetime) -> dict:
         if s["check_in_at"]:
             events.append({"at": s["check_in_at"], "kind": "chegada", "text": f"{s['caregiver_name']} chegou"})
         if s["check_out_at"]:
-            events.append({"at": s["check_out_at"], "kind": "saida", "text": f"{s['caregiver_name']} encerrou o plantão"})
+            events.append({"at": s["check_out_at"], "kind": "saida",
+                           "text": f"{s['caregiver_name']} encerrou {'a visita de companhia' if s['purpose'] else 'o plantão'}"})
     ids = [s["id"] for s in shifts]
     if ids:
         cur.execute("SELECT tc.done_at AS at, ct.title FROM task_completions tc JOIN care_tasks ct ON ct.id = tc.task_id "
@@ -328,7 +329,8 @@ def family_billing():
         today = datetime.now(tz).date()
         month_start = today.replace(day=1)
         for p in pats:
-            cur.execute("SELECT id, name, billing_hourly_cents, billing_visit_cents, service_line FROM patients WHERE id = %s",
+            cur.execute("SELECT id, name, billing_hourly_cents, billing_visit_cents, billing_companion_cents, service_line "
+                        "FROM patients WHERE id = %s",
                         (p["id"],))
             pr_row = cur.fetchone()
             shifts = billing._billable(cur, me_["agency_id"], month_start, today, p["id"])
@@ -366,7 +368,7 @@ def family_invoice(iid: int):
         inv = cur.fetchone()
         if inv is None:
             raise not_found("fatura")
-        cur.execute("SELECT s.starts_at, ii.minutes, ii.amount_cents, split_part(u.name, ' ', 1) AS caregiver "
+        cur.execute("SELECT s.starts_at, ii.minutes, ii.amount_cents, split_part(u.name, ' ', 1) AS caregiver, s.purpose "
                     "FROM invoice_items ii JOIN shifts s ON s.id = ii.shift_id LEFT JOIN users u ON u.id = s.caregiver_id "
                     "WHERE ii.invoice_id = %s AND ii.active ORDER BY s.starts_at", (iid,))
         inv["items"] = cur.fetchall()

@@ -1,0 +1,322 @@
+{% extends "base.html" %}
+{# Landing de somoseca.com: só para quem chega pelo navegador sem sessão (o app nativo e quem já entrou vão direto
+   para o app). Telas reais do app em static/landing/, capturadas do seed de demonstração. #}
+{% block title %}Eça · Cuidado em casa, organizado{% endblock %}
+{% block head %}
+  <meta name="description" content="Eça organiza o cuidado em casa: escala por proximidade, convites pelo WhatsApp com a Dona Claudia, check-in com localização, família por perto e pagamento por Pix.">
+  <meta property="og:title" content="Eça · A casa continua sua.">
+  <meta property="og:description" content="A plataforma que organiza cuidadoras, enfermagem e diaristas, do convite ao Pix.">
+  <meta property="og:image" content="{{ url_for('static', filename='landing/central-painel.webp', _external=True) }}">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="{{ url_for('static', filename='brand/landing.css') }}">
+{% endblock %}
+{% block body %}
+<a class="lp-skip" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="lp-nav" id="topo">
+  <a class="lp-logo" href="/" aria-label="Eça, início"><img src="{{ url_for('static', filename='brand/eca-logo.svg') }}" alt="Eça" width="92" height="29"></a>
+  <nav class="lp-links" aria-label="Seções">
+    <a href="#como-funciona">Como funciona</a>
+    <a href="#apps">Os apps</a>
+    <a href="#dona-claudia">Dona Claudia</a>
+    <a href="#pagamento">Pagamento</a>
+  </nav>
+  <div class="lp-navcta">
+    <a class="lp-textlink" href="/entrar">Entrar</a>
+    <a class="hc-btn hc-sm" href="#contato">Quero conhecer</a>
+  </div>
+</header>
+
+<main id="conteudo">
+
+  <!-- ===================== HERO ===================== -->
+  <section class="lp-hero" aria-labelledby="h-hero">
+    <div class="lp-hero-copy">
+      <p class="lp-eyebrow"><span class="lp-dot"></span>Home Care · Eça Cleaner</p>
+      <h1 id="h-hero">O cuidado em casa, <span class="lp-nowrap">sem improviso.</span></h1>
+      <p class="lp-lead">Escala, convite, check-in, família e pagamento num lugar só. Do primeiro “oi” no WhatsApp ao Pix do profissional.</p>
+      <div class="lp-ctas">
+        <a class="hc-btn" href="#contato">Quero conhecer</a>
+        <a class="hc-btn hc-ghost" href="#como-funciona">Ver como funciona</a>
+      </div>
+      <ul class="lp-trust" aria-label="Destaques">
+        <li><span data-icon="pin"></span>Check-in com localização</li>
+        <li><span data-icon="chat"></span>WhatsApp com a Dona Claudia</li>
+        <li><span data-icon="wallet"></span>Pix, boleto ou cartão</li>
+      </ul>
+    </div>
+
+    <div class="lp-hero-art" aria-hidden="true">
+      <svg class="lp-arch" viewBox="0 0 400 520" preserveAspectRatio="xMidYMax meet">
+        <path class="lp-arch-line" d="M30 520 V200 A170 170 0 0 1 370 200 V520"/>
+      </svg>
+      <div class="lp-glow"></div>
+      <figure class="lp-phone lp-phone-hero">
+        <img src="{{ url_for('static', filename='landing/profissional-hoje.webp') }}" alt="" width="320" height="693">
+      </figure>
+      <div class="lp-toast lp-t1"><span class="lp-toast-ic" data-icon="pin"></span><span><b>Ana fez check-in</b><small>06:58 · a 40 m da casa</small></span></div>
+      <div class="lp-toast lp-t2"><span class="lp-toast-ic lp-blue" data-icon="check"></span><span><b>Convite aceito</b><small>pelo WhatsApp</small></span></div>
+      <div class="lp-toast lp-t3"><span class="lp-toast-ic" data-icon="wallet"></span><span><b>Repasse enviado</b><small>Pix para Ana Souza</small></span></div>
+      <div class="lp-toast lp-t4"><span class="lp-toast-ic" data-icon="heart"></span><span><b>Rita viu o plantão</b><small>família por perto</small></span></div>
+    </div>
+  </section>
+
+  <!-- ===================== A DOR ===================== -->
+  <section class="lp-sec" id="a-dor" aria-labelledby="h-dor">
+    <div class="lp-head">
+      <p class="lp-kicker">O problema</p>
+      <h2 id="h-dor">Home care ainda roda em planilha, grupo de WhatsApp e boa vontade.</h2>
+    </div>
+
+    <div class="lp-switch" role="group" aria-label="Comparar">
+      <button type="button" class="lp-switch-btn" data-mode="sem" aria-pressed="true">Hoje</button>
+      <button type="button" class="lp-switch-btn" data-mode="com" aria-pressed="false">Com a Eça</button>
+    </div>
+
+    <ul class="lp-pains" data-mode="sem">
+      <li>
+        <span class="lp-pain-ic" data-icon="calendar"></span>
+        <p class="lp-sem"><b>Escala na planilha</b>Furo descoberto às 6 da manhã.</p>
+        <p class="lp-com"><b>Escala que se fecha sozinha</b>Convite para quem está livre e mais perto.</p>
+      </li>
+      <li>
+        <span class="lp-pain-ic" data-icon="chat"></span>
+        <p class="lp-sem"><b>Mil mensagens soltas</b>Ninguém sabe quem confirmou.</p>
+        <p class="lp-com"><b>Um toque no WhatsApp</b>Aceitar ou recusar. Tudo registrado.</p>
+      </li>
+      <li>
+        <span class="lp-pain-ic" data-icon="home"></span>
+        <p class="lp-sem"><b>Família no escuro</b>“Ela já chegou?” “Quem vem amanhã?”</p>
+        <p class="lp-com"><b>Família por perto</b>Quem está na casa, agora, no celular.</p>
+      </li>
+      <li>
+        <span class="lp-pain-ic" data-icon="wallet"></span>
+        <p class="lp-sem"><b>Pagamento atrasado</b>Plantão feito, Pix que não chega.</p>
+        <p class="lp-com"><b>Pix no dia certo</b>Horas realizadas viram fatura e repasse.</p>
+      </li>
+    </ul>
+
+    <dl class="lp-numbers">
+      <div><dt>pacientes por ano</dt><dd data-count="346" data-suffix=" mil">346 mil</dd></div>
+      <div><dt>postos de trabalho</dt><dd data-count="103" data-suffix=" mil">103 mil</dd></div>
+      <div><dt>empresas de atenção domiciliar</dt><dd data-count="1167">1.167</dd></div>
+      <div><dt>de receita no setor</dt><dd data-count="12.3" data-prefix="R$ " data-suffix=" bi" data-dec="1">R$ 12,3 bi</dd></div>
+    </dl>
+    <p class="lp-source">Fonte: Censo NEAD/Fipe da atenção domiciliar, 2021-2022.</p>
+  </section>
+
+  <!-- ===================== COMO FUNCIONA ===================== -->
+  <section class="lp-sec lp-mist" id="como-funciona" aria-labelledby="h-como">
+    <div class="lp-head">
+      <p class="lp-kicker">Como funciona</p>
+      <h2 id="h-como">Da porta de casa ao Pix, em seis passos.</h2>
+    </div>
+    <ol class="lp-flow">
+      <li class="lp-step">
+        <span class="lp-step-ic" data-icon="heart"></span>
+        <span class="lp-who">Família</span>
+        <h3>Conta quem é</h3>
+        <p>Entrevista rápida com a Dona Claudia: rotina, saúde, jeito.</p>
+      </li>
+      <li class="lp-step">
+        <span class="lp-step-ic" data-icon="pin"></span>
+        <span class="lp-who">Central</span>
+        <h3>Monta a escala</h3>
+        <p>Profissionais livres, mais perto e que combinam.</p>
+      </li>
+      <li class="lp-step">
+        <span class="lp-step-ic" data-icon="chat"></span>
+        <span class="lp-who">Dona Claudia</span>
+        <h3>Convida</h3>
+        <p>Convite no WhatsApp. Aceitar ou recusar, um toque.</p>
+      </li>
+      <li class="lp-step">
+        <span class="lp-step-ic" data-icon="location"></span>
+        <span class="lp-who">Profissional</span>
+        <h3>Chega e faz check-in</h3>
+        <p>Localização confere a presença na casa.</p>
+      </li>
+      <li class="lp-step">
+        <span class="lp-step-ic" data-icon="home"></span>
+        <span class="lp-who">Família</span>
+        <h3>Acompanha</h3>
+        <p>Quem está na casa, o que foi feito, quem vem amanhã.</p>
+      </li>
+      <li class="lp-step">
+        <span class="lp-step-ic" data-icon="wallet"></span>
+        <span class="lp-who">Todos</span>
+        <h3>Fecha a conta</h3>
+        <p>Família paga a fatura. Profissional recebe por Pix.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ===================== OS APPS ===================== -->
+  <section class="lp-sec" id="apps" aria-labelledby="h-apps">
+    <div class="lp-head">
+      <p class="lp-kicker">Os apps</p>
+      <h2 id="h-apps">Uma plataforma, três telas certas.</h2>
+    </div>
+
+    <div class="lp-tabs" role="tablist" aria-label="Apps da Eça">
+      <button type="button" role="tab" id="tab-central" aria-controls="p-central" aria-selected="true"><span data-icon="chart"></span>Central</button>
+      <button type="button" role="tab" id="tab-pro" aria-controls="p-pro" aria-selected="false" tabindex="-1"><span data-icon="user"></span>Profissional</button>
+      <button type="button" role="tab" id="tab-familia" aria-controls="p-familia" aria-selected="false" tabindex="-1"><span data-icon="heart"></span>Família</button>
+    </div>
+
+    <div class="lp-panel" role="tabpanel" id="p-central" aria-labelledby="tab-central">
+      <div class="lp-panel-copy">
+        <h3>A operação inteira numa tela.</h3>
+        <ul class="lp-feats">
+          <li><span data-icon="chart"></span>Escala coberta, plantões de hoje, quem está livre</li>
+          <li><span data-icon="pin"></span>Profissionais mais perto de cada casa</li>
+          <li><span data-icon="calendar"></span>Agenda da semana por cliente e por profissional</li>
+          <li><span data-icon="wallet"></span>Aprovar horas, faturar famílias, pagar a equipe</li>
+          <li><span data-icon="people"></span>Cuidadoras, enfermagem e diaristas no mesmo painel</li>
+        </ul>
+      </div>
+      <figure class="lp-laptop">
+        <div class="lp-laptop-bar" aria-hidden="true"><i></i><i></i><i></i><span>somoseca.com/painel</span></div>
+        <img src="{{ url_for('static', filename='landing/central-painel.webp') }}" alt="Painel da central: o que fazer agora, profissionais ativos, escala coberta e carga da semana" width="1600" height="1000" loading="lazy">
+      </figure>
+    </div>
+
+    <div class="lp-panel" role="tabpanel" id="p-pro" aria-labelledby="tab-pro" hidden>
+      <div class="lp-panel-copy">
+        <h3>Tudo que o plantão precisa, no bolso.</h3>
+        <ul class="lp-feats">
+          <li><span data-icon="calendar"></span>Agenda da semana e convites para aceitar</li>
+          <li><span data-icon="location"></span>Check-in com localização, sem papel</li>
+          <li><span data-icon="note"></span>Perfil de quem vai cuidar, contado pela família</li>
+          <li><span data-icon="wallet"></span>Ganhos claros: a aprovar, a receber, pago</li>
+          <li><span data-icon="star"></span>Perfil com foto e entrevista</li>
+        </ul>
+      </div>
+      <div class="lp-phones">
+        <figure class="lp-phone"><img src="{{ url_for('static', filename='landing/profissional-hoje.webp') }}" alt="App do profissional: plantão de hoje com botão de check-in e convites" width="320" height="693" loading="lazy"></figure>
+        <figure class="lp-phone lp-phone-back"><img src="{{ url_for('static', filename='landing/profissional-cliente.webp') }}" alt="Perfil da Dona Maria: saúde, mobilidade, preferências e rotina" width="320" height="693" loading="lazy"></figure>
+      </div>
+    </div>
+
+    <div class="lp-panel" role="tabpanel" id="p-familia" aria-labelledby="tab-familia" hidden>
+      <div class="lp-panel-copy">
+        <h3>A família tranquila, sem precisar ligar.</h3>
+        <ul class="lp-feats">
+          <li><span data-icon="home"></span>Quem está na casa agora</li>
+          <li><span data-icon="people"></span>A equipe, com perfil de cada profissional</li>
+          <li><span data-icon="heart"></span>Entrevista para escolher quem combina</li>
+          <li><span data-icon="wallet"></span>Fatura com cada plantão, Pix em um toque</li>
+        </ul>
+      </div>
+      <div class="lp-phones">
+        <figure class="lp-phone"><img src="{{ url_for('static', filename='landing/familia-hoje.webp') }}" alt="App da família: quem está na casa, a semana e quem cuida" width="320" height="693" loading="lazy"></figure>
+        <figure class="lp-phone lp-phone-back"><img src="{{ url_for('static', filename='landing/familia-pagar.webp') }}" alt="Pagamentos da família: próxima fatura, plantões e valor por hora" width="320" height="693" loading="lazy"></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== DONA CLAUDIA ===================== -->
+  <section class="lp-sec lp-mist" id="dona-claudia" aria-labelledby="h-claudia">
+    <div class="lp-split">
+      <div>
+        <p class="lp-kicker">Dona Claudia</p>
+        <h2 id="h-claudia">A assistente que todo mundo já sabe usar.</h2>
+        <p class="lp-lead">Ela mora no WhatsApp. Convida, lembra, confirma, entende áudio. Ninguém precisa aprender um sistema novo.</p>
+        <ul class="lp-feats lp-feats-grid">
+          <li><span data-icon="calendar"></span>Convites de plantão</li>
+          <li><span data-icon="timer"></span>Lembretes na hora certa</li>
+          <li><span data-icon="shield"></span>Entrar com código</li>
+          <li><span data-icon="spark"></span>Conversa e áudio</li>
+        </ul>
+      </div>
+      <figure class="lp-wa" aria-label="Exemplo de conversa com a Dona Claudia no WhatsApp">
+        <div class="lp-wa-top">
+          <img src="{{ url_for('static', filename='brand/claudia-feliz.svg') }}" alt="" width="40" height="40">
+          <span><b>Dona Claudia</b><small>Eça</small></span>
+        </div>
+        <ol class="lp-wa-chat">
+          <li class="lp-in">Convocação de plantão (Cuidador):<br>Dona Maria Oliveira, Pinheiros<br>seg. 28/12 às 15:00 até 23:00
+            <span class="lp-wa-btns"><span>Aceitar</span><span>Recusar</span></span></li>
+          <li class="lp-out">Aceitar</li>
+          <li class="lp-in">Combinado, Ana! Plantão confirmado. Te lembro no dia. 💙</li>
+          <li class="lp-out lp-audio" aria-label="Áudio de 7 segundos"><span aria-hidden="true">▶</span><i></i>0:07</li>
+          <li class="lp-in">Entendi: a Dona Maria tomou o remédio às 8h. Anotei no plantão.</li>
+        </ol>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== DOIS SERVIÇOS ===================== -->
+  <section class="lp-sec" id="servicos" aria-labelledby="h-servicos">
+    <div class="lp-head">
+      <p class="lp-kicker">Dois serviços, um app</p>
+      <h2 id="h-servicos">Cuidar de quem mora. E da casa também.</h2>
+    </div>
+    <div class="lp-duo">
+      <article class="lp-line">
+        <img class="lp-line-mark" src="{{ url_for('static', filename='brand/eca-simbolo.svg') }}" alt="" width="64" height="64">
+        <h3>Eça Home Care</h3>
+        <p>Cuidadoras, técnicos e enfermagem em plantões na casa do idoso.</p>
+        <ul class="lp-feats">
+          <li><span data-icon="clock"></span>Plantões com check-in</li>
+          <li><span data-icon="note"></span>Perfil e rotina do idoso</li>
+        </ul>
+        <figure class="lp-phone lp-phone-mini"><img src="{{ url_for('static', filename='landing/profissional-cliente.webp') }}" alt="Perfil da Dona Maria no app da cuidadora" width="320" height="693" loading="lazy"></figure>
+      </article>
+      <article class="lp-line lp-line-cleaner">
+        <img class="lp-line-mark" src="{{ url_for('static', filename='brand/eca-simbolo-cleaner.svg') }}" alt="" width="64" height="64">
+        <h3>Eça Cleaner <span class="lp-tag">novo</span></h3>
+        <p>Diaristas da central, em visitas de 2 horas.</p>
+        <ul class="lp-feats">
+          <li><span data-icon="home"></span>Perfil da casa</li>
+          <li><span data-icon="wallet"></span>Cobrança por visita</li>
+        </ul>
+        <figure class="lp-phone lp-phone-mini"><img src="{{ url_for('static', filename='landing/cleaner-hoje.webp') }}" alt="App da diarista com a visita de hoje" width="320" height="693" loading="lazy"></figure>
+      </article>
+    </div>
+  </section>
+
+  <!-- ===================== PAGAMENTO ===================== -->
+  <section class="lp-sec lp-mist" id="pagamento" aria-labelledby="h-pag">
+    <div class="lp-head">
+      <p class="lp-kicker">Pagamento</p>
+      <h2 id="h-pag">Hora feita vira fatura. Fatura paga vira Pix.</h2>
+    </div>
+    <div class="lp-money" role="img" aria-label="A família paga a fatura por Pix, boleto ou cartão; a Eça dá baixa automática; o profissional recebe por Pix.">
+      <div class="lp-node"><span data-icon="heart"></span><b>Família</b><small>Pix · boleto · cartão</small></div>
+      <div class="lp-pipe"><i></i></div>
+      <div class="lp-node lp-node-core"><img src="{{ url_for('static', filename='brand/eca-simbolo.svg') }}" alt="" width="40" height="40"><b>Eça</b><small>baixa automática</small></div>
+      <div class="lp-pipe"><i></i></div>
+      <div class="lp-node"><span data-icon="user"></span><b>Profissional</b><small>repasse por Pix</small></div>
+    </div>
+    <ul class="lp-chips">
+      <li><span data-icon="clock"></span>Horas realizadas × valor-hora</li>
+      <li><span data-icon="note"></span>Fatura com cada plantão</li>
+      <li><span data-icon="link"></span>Link de pagamento no WhatsApp</li>
+      <li><span data-icon="check"></span>Baixa sem conferir extrato</li>
+    </ul>
+  </section>
+
+  <!-- ===================== CTA ===================== -->
+  <section class="lp-final" id="contato" aria-labelledby="h-final">
+    <h2 id="h-final">A casa continua sua.</h2>
+    <p>Quer ver a Eça funcionando na sua operação?</p>
+    <div class="lp-ctas">
+      <a class="lp-btn-light" href="mailto:contato@somoseca.com?subject=Quero%20conhecer%20a%20E%C3%A7a"><span data-icon="mail"></span>contato@somoseca.com</a>
+      <a class="lp-btn-line" href="/entrar">Entrar no app</a>
+    </div>
+  </section>
+</main>
+
+<footer class="lp-foot">
+  <img src="{{ url_for('static', filename='brand/eca-logo.svg') }}" alt="Eça" width="76" height="24">
+  <nav aria-label="Rodapé">
+    <a href="/privacidade">Privacidade</a>
+    <a href="/termos">Termos</a>
+    <a href="/suporte">Suporte</a>
+    <a href="/entrar">Entrar</a>
+  </nav>
+  <small>© 2026 Putt Ideas</small>
+</footer>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/landing.js') }}"></script>{% endblock %}
