@@ -101,3 +101,14 @@ def test_pay_periods_and_alerts_per_central(api, db, agency):
         assert notify_staff(cur, agency["id"], "x", "k2") == 3
     phones = {r["phone"] for r in db.query("SELECT phone FROM wa_outbox WHERE dedupe_key LIKE 'k1:%%'")}
     assert phones == {"+5511911110001", "+5511911110000"}
+
+
+
+def test_profiles_follow_the_central(api, db, agency):
+    """Perfis e fotos (profissional e idoso) também respeitam a central."""
+    t = setup(api, db, agency)
+    api.login(t["limpeza"])
+    assert api.get(f"/caregivers/{t['lia']}/profile").status_code == 200
+    assert api.get(f"/caregivers/{t['ana']}/profile").status_code == 404
+    assert api.get(f"/patients/{t['casa']}/profile").status_code == 200
+    assert api.get(f"/patients/{t['idoso']}/profile").status_code == 404

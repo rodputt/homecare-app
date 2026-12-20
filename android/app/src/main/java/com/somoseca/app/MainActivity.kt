@@ -42,21 +42,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var offline: View
 
-    private enum class Role { SIGNED_OUT, CAREGIVER, FAMILY, STAFF }
-    private data class Tab(val id: String, val title: Int, val icon: Int, val path: String)
+    /** key: o nome do papel no site e em GET /app/abas. */
+    private enum class Role(val key: String) { SIGNED_OUT(""), CAREGIVER("caregiver"), FAMILY("family"), STAFF("admin") }
 
-    private val caregiverTabs = listOf(
-        Tab("hoje", R.string.tab_today, R.drawable.ic_today, "/app#/hoje"),
-        Tab("agenda", R.string.tab_agenda, R.drawable.ic_agenda, "/app#/agenda"),
-        Tab("extrato", R.string.tab_earnings, R.drawable.ic_earnings, "/app#/extrato"),
-        Tab("perfil", R.string.tab_profile, R.drawable.ic_profile, "/app#/perfil"),
-    )
-    private val familyTabs = listOf(
-        Tab("familia", R.string.tab_today, R.drawable.ic_home, "/familia"),
-        Tab("conta", R.string.tab_account, R.drawable.ic_profile, "/conta"),
-    )
+    private val store by lazy { TabStore(this) }
     private var role = Role.SIGNED_OUT
     private var shown: List<Tab> = emptyList()
+    private var place = "" to ""     // página e seção atuais
+    private var asked = 0
     private var settingTab = false
 
     // Pedidos que esperam uma resposta da pessoa.
@@ -123,6 +116,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (role == Role.CAREGIVER) Shift.refresh(this)
+        loadTabs()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -155,9 +149,10 @@ class MainActivity : AppCompatActivity() {
             itemIconTintList = ContextCompat.getColorStateList(this@MainActivity, R.color.tab_item)
             itemTextColor = ContextCompat.getColorStateList(this@MainActivity, R.color.tab_item)
             labelVisibilityMode = BottomNavigationView.LABEL_VISIBILITY_LABELED
+            isItemActiveIndicatorEnabled = false   // sem a pílula lilás do Material: só o ícone e o texto, como no iPhone
             visibility = View.GONE
             setOnItemSelectedListener { item -> if (!settingTab) choose(shown[item.itemId]); true }
-            setOnItemReselectedListener { item -> choose(shown[item.itemId]) }
+            setOnItemReselectedListener { item -> if (!settingTab) choose(shown[item.itemId]) }
         }
         root.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(tabs, LinearLayout.LayoutParams(-1, -2))
@@ -195,38 +190,72 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ abas
 
     private fun pageChanged(path: String, section: String) {
-        when (path) {
-            "/app" -> { role = Role.CAREGIVER; showTabs(caregiverTabs, section.ifEmpty { "hoje" }); Shift.refresh(this) }
-            "/familia" -> { role = Role.FAMILY; showTabs(familyTabs, "familia") }
-            "/painel" -> { role = Role.STAFF; showTabs(emptyList(), "") }
-            "/entrar" -> { role = Role.SIGNED_OUT; showTabs(emptyList(), ""); Shift.stop(this) }
-            "/conta" -> showTabs(shown, if (role == Role.FAMILY) "conta" else "perfil")
-            else -> if (path.startsWith("/convite")) { role = Role.SIGNED_OUT; showTabs(emptyList(), "") }
+        when {
+            path == "/app" -> { enter(Role.CAREGIVER); Shift.refresh(this) }
+            path == "/familia" -> enter(Role.FAMILY)
+            path == "/painel" -> enter(Role.STAFF)
+            path == "/entrar" || path.startsWith("/convite") -> { enter(Role.SIGNED_OUT); Shift.stop(this) }
+            // /conta, /privacidade, /termos, /suporte: as abas continuam as de quem está logado.
         }
+        place = path to section
+        mark()
         if (role == Role.CAREGIVER && android.os.Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)   // a notificação do plantão em andamento
         }
     }
 
-    private fun showTabs(list: List<Tab>, selected: String) {
-        settingTab = true
-        if (list != shown) {
-            tabs.menu.clear()
-            list.forEachIndexed { i, t -> tabs.menu.add(0, i, i, t.title).setIcon(t.icon) }
-            shown = list
+    /** Troca de conta: mostra a última lista conhecida e pede a atual ao site. */
+    private fun enter(new: Role) {
+        if (new == Role.SIGNED_OUT) store.forget()
+        if (new == role) return
+        role = new
+        asked++                      // uma resposta da conta anterior não vale mais
+        showTabs(store.last(new.key))
+        loadTabs()
+    }
+
+    private fun loadTabs() {
+        if (role != Role.CAREGIVER && role != Role.FAMILY) return
+        val ticket = ++asked
+        val key = role.key
+        store.fetch(key) { list ->
+            if (ticket != asked || isDestroyed) return@fetch
+            store.keep(key, list)
+            if (list != shown) { showTabs(list); mark() }
         }
+    }
+
+    private fun showTabs(list: List<Tab>) {
+        settingTab = true
+        tabs.menu.clear()
+        list.forEachIndexed { i, t -> tabs.menu.add(0, i, i, t.title).setIcon(t.drawable) }
+        shown = list
         tabs.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
-        list.indexOfFirst { it.id == selected }.takeIf { it >= 0 }?.let { tabs.selectedItemId = it }
+        settingTab = false
+    }
+
+    /** Marca a aba da página atual. Uma seção sem aba (a entrevista) conta como a primeira aba da página. */
+    private fun mark() {
+        val (path, section) = place
+        val tab = shown.firstOrNull { it.page == path && it.section.orEmpty() == section }
+            ?: shown.firstOrNull { it.page == path } ?: shown.firstOrNull { path in it.also }
+        settingTab = true
+        if (tab != null) tabs.selectedItemId = shown.indexOf(tab)
+        else {   // página fora das abas (a conta da família): nenhuma marcada
+            tabs.menu.setGroupCheckable(0, true, false)
+            for (i in shown.indices) tabs.menu.getItem(i).isChecked = false
+            tabs.menu.setGroupCheckable(0, true, true)
+        }
         settingTab = false
     }
 
     private fun choose(tab: Tab) {
-        val here = web.url?.let { Uri.parse(it).path }
+        val section = tab.section
         when {
-            role == Role.CAREGIVER && here == "/app" -> web.evaluateJavascript("window.ecaSection && window.ecaSection('${tab.id}')", null)
-            here == tab.path -> web.scrollTo(0, 0)
-            else -> web.loadUrl(App.url(tab.path))
+            web.url?.let { Uri.parse(it).path } != tab.page -> web.loadUrl(App.url(tab.path))
+            section != null -> web.evaluateJavascript("window.ecaSection && window.ecaSection('$section')", null)
+            else -> web.scrollTo(0, 0)
         }
     }
 

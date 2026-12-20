@@ -55,6 +55,21 @@ cuidador, 30 min à coordenação), falta registrada quando o plantão termina s
 buraco a menos de 24h e 6h, e o resumo do dia para os familiares que pediram (a partir das 20h).
 Mensagens de familiares são repassadas à coordenação.
 
+### Dona Claudia com IA (`homecare/claudia.py`)
+
+Com `ANTHROPIC_API_KEY`, texto livre e áudio vão para um modelo Claude (padrão `claude-opus-5-5`, esforço
+`low`), que escolhe as ferramentas: agenda, convocações, check-in/out, tarefas, nota, ocorrência, extrato,
+atraso, "não vou conseguir ir" (manda botões para confirmar) e recado para a coordenação. A família consulta o
+dia, os próximos atendimentos e as faturas, e os pedidos dela viram recado à coordenação. A coordenação vê
+buracos, plantões de hoje e ocorrências. Quando nenhuma ferramenta serve, ela conversa e interpreta.
+Botões, localização, foto e comando exato de uma palavra continuam no caminho fixo (instantâneo e grátis);
+se a API falhar ou passar de `CLAUDIA_MAX_PER_DAY` (80) mensagens por número no dia, vale o menu.
+Memória curta: tabela `wa_chat` (12h no contexto, apagada depois de 30 dias). `CLAUDIA_LLM=off` desliga;
+`CLAUDIA_MODEL` e `CLAUDIA_EFFORT` trocam modelo e esforço sem mexer no código.
+
+Áudios (`homecare/transcribe.py`): com `OPENAI_API_KEY` usa `gpt-transcribe`; com `ELEVENLABS_API_KEY`,
+`scribe_v2`. O áudio não é guardado, só o texto. Sem chave, a Dona Claudia pede para escrever.
+
 ## Pagamentos
 
 1. Plantão concluído gera um item a pagar. No intermitente: remuneração + férias (1/12) + 1/3 + 13º (1/12)
@@ -109,7 +124,8 @@ Sem etapa de build: páginas Flask (`homecare/templates`) com JavaScript puro (`
 Identidade visual provisória em `homecare/static/brand/` (skill visual-identity; regras em
 `.claude/skills/homecare-identity/SKILL.md`).
 
-- `/entrar`: Google (equipe) ou código de 6 dígitos por WhatsApp/e-mail; com `DEMO_MODE=1`, contas de teste com um clique.
+- `/entrar`: Google (equipe) ou código de 6 dígitos por WhatsApp/e-mail; com `DEMO_MODE=1`, contas de teste com um clique
+  (no navegador e no app 1.0.1 ou mais novo).
 - `/painel`: início (buracos, ocorrências, a aprovar), agenda semanal com detalhe do plantão (candidatos, convocar,
   confirmar, liberar, registro), idosos com plano semanal, cuidadores com disponibilidade, Pix e convite,
   pagamentos (aprovar, período, CSV, pagar), WhatsApp (simulador e mensagens) e equipe.

@@ -9,6 +9,7 @@ from flask import jsonify
 from heroku_app import get_db
 
 from .. import geo
+from .. import profile as profiles
 from ..audit import audit
 from ..auth import STAFF, current, require_role
 from ..http import ApiError, Fields, body, not_found, to_json
@@ -70,7 +71,8 @@ CAREGIVER_SELECT = (
     "SELECT u.id, u.name, u.email, u.phone, u.status, c.employment_type, c.category, c.cpf, c.coren, "
     "c.hourly_rate_cents, c.address, c.lat, c.lng, c.max_weekly_minutes, c.max_daily_minutes, "
     "c.min_rest_minutes, c.skills, c.active, c.pix_key, c.pix_key_type, c.geo_source, c.share_location, "
-    "c.last_lat, c.last_lng, c.last_accuracy_m, c.last_seen_at, c.last_source FROM caregivers c JOIN users u ON u.id = c.user_id "
+    "c.last_lat, c.last_lng, c.last_accuracy_m, c.last_seen_at, c.last_source, "
+    "c.bio, c.profile, c.profile_done_at, c.photo_updated_at FROM caregivers c JOIN users u ON u.id = c.user_id "
 )
 
 
@@ -113,6 +115,13 @@ def _get_caregiver(cur: Any, agency_id: int, cid: int) -> dict:
                 "ORDER BY weekday, start_minute", (cid,))
     row["availability"] = [{"weekday": r["weekday"], "start": fmt_hhmm(r["start_minute"]),
                             "end": fmt_hhmm(r["end_minute"])} for r in cur.fetchall()]
+    return _with_profile(row)
+
+
+def _with_profile(row: dict) -> dict:
+    """Foto e cartão do perfil (entrevista) junto com o cadastro."""
+    row["photo_url"] = profiles.photo_url(row)
+    row["profile_card"] = profiles.card(row)
     return row
 
 
@@ -121,7 +130,7 @@ def _get_caregiver(cur: Any, agency_id: int, cid: int) -> dict:
 def list_caregivers():
     rows = get_db().query(CAREGIVER_SELECT + "WHERE c.agency_id = %s AND c.category = ANY(%s) ORDER BY u.name",
                           (current()["agency_id"], cats_for(view_line())))
-    return jsonify(to_json(rows))
+    return jsonify(to_json([_with_profile(r) for r in rows]))
 
 
 @api.post("/caregivers")
@@ -285,12 +294,21 @@ def _patient_fields(f: Fields, *, creating: bool) -> None:
         f.integer("billing_visit_cents", lo=0, hi=100_000_00)
 
 
+def _public(row: dict) -> dict:
+    """A foto do idoso (bytes) não vai no JSON nem no audit_log: vira o endereço dela."""
+    from ..elder import photo_url
+    row.pop("photo", None)
+    row["photo_url"] = photo_url(row)
+    return row
+
+
 def _get_patient(cur: Any, agency_id: int, pid: int) -> dict:
     cur.execute("SELECT * FROM patients WHERE id = %s AND agency_id = %s", (pid, agency_id))
     row = cur.fetchone()
     if row is None:
         raise not_found("idoso")
     guard_line(row["service_line"], "cliente")
+    _public(row)
     cur.execute("SELECT id, name, phone, relation, is_responsible, receives_daily_summary, consent_at, "
                 "cpf_cnpj, email, is_payer FROM patient_contacts WHERE patient_id = %s "
                 "ORDER BY is_payer DESC, is_responsible DESC, id", (pid,))
@@ -305,7 +323,7 @@ def list_patients():
     line = view_line()
     rows = get_db().query("SELECT * FROM patients WHERE agency_id = %s AND (%s::text IS NULL OR service_line = %s) "
                           "ORDER BY status, name", (current()["agency_id"], line, line))
-    return jsonify(to_json(rows))
+    return jsonify(to_json([_public(r) for r in rows]))
 
 
 @api.post("/patients")

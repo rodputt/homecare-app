@@ -15,3 +15,5 @@
 .hc-doc ul { padding-left: 1.2em; }
 .hc-doc li { margin: .35em 0; }
 .hc-doc-logo { height: 28px; }
+/* Do app 1.0.1 em diante todas as seções estão nas abas do app: os atalhos do Hoje da família sobram. */
+.hc-nativo-abas .hc-only-nativo { display: none; }

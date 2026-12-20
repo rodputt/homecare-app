@@ -463,7 +463,13 @@
       payer ? `, paga ${payer.name}${payer.cpf_cnpj ? "" : " (falta CPF para cobrar pelo Asaas)"}.` : ". Marque quem paga nos contatos abaixo.") : null;
 
     const near = await nearbyPanel(id);
-    clear(view, h("p", {}, h("a", { href: "#/idosos" }, "← Clientes")), h("h1", {}, p.name, " ", lineChip(p.service_line)), near, edit,
+    // Perfil contado pela família na entrevista do app dela (foto, saúde, rotina, gostos).
+    let told = null;
+    try { told = await get(`/api/v1/patients/${id}/profile`); } catch (_) { told = null; }
+    const toldBox = told && (told.done || told.bio || told.groups.length)
+      ? h("details", { class: "hc-card" }, h("summary", {}, HC.icon("heart"), h("span", {}, "Perfil contado pela família")), HC.profileCard(told))
+      : h("p", { class: "hc-small hc-muted" }, "A família ainda não fez a entrevista do perfil no app.");
+    clear(view, h("p", {}, h("a", { href: "#/idosos" }, "← Clientes")), h("h1", {}, p.name, " ", lineChip(p.service_line)), toldBox, near, edit,
       h("h2", {}, cleaning ? "Contatos da casa" : "Família e contatos"), billingNote,
       p.contacts.length ? table(["Nome", "Celular", "Parentesco", "Responsável", "Resumo diário", "Pagador", ""], p.contacts.map((c) =>
         h("tr", {}, h("td", {}, c.name), h("td", {}, c.phone || ""), h("td", {}, c.relation || ""), h("td", {}, c.is_responsible ? "sim" : ""),
@@ -544,7 +550,8 @@
       h("p", { class: "hc-muted" }, "Cada profissional entra por convite já como cuidador(a), enfermagem ou diarista, e só vê as telas e as mensagens do próprio serviço."),
       rows.length ? table(["Nome", "Serviço", "Categoria", "Celular", "Hora", "Conta"], rows.map((c) =>
         h("tr", { class: "hc-click", onclick: () => { location.hash = `#/cuidador/${c.id}`; } },
-          h("td", {}, h("a", { href: `#/cuidador/${c.id}` }, c.name)), h("td", {}, lineChip(LINE_OF[c.category])), h("td", {}, CATEGORY[c.category]), h("td", {}, c.phone || ""),
+          h("td", {}, h("span", { class: "hc-namecell" }, HC.avatar(c, "sm"), h("a", { href: `#/cuidador/${c.id}` }, c.name),
+            c.profile_card.done ? null : h("span", { class: "hc-small hc-muted" }, "perfil pendente"))), h("td", {}, lineChip(LINE_OF[c.category])), h("td", {}, CATEGORY[c.category]), h("td", {}, c.phone || ""),
           h("td", {}, c.hourly_rate_cents ? money(c.hourly_rate_cents) : "—"), h("td", {}, chip(c.status), c.active ? "" : " inativo")))) : empty("Ninguém cadastrado."),
       h("h2", {}, "Novo cadastro"), form);
   }
@@ -610,6 +617,13 @@
 
     clear(view, h("p", {}, h("a", { href: "#/cuidadores" }, "← Profissionais")),
       h("div", { class: "hc-row hc-between" }, h("h1", {}, c.name), h("div", { class: "hc-row" }, chip(c.status), invite)), inviteInfo,
+      h("h2", {}, "Perfil"),
+      h("section", { class: "hc-card" }, HC.profileCard(c.profile_card,
+        IS_ADMIN && c.profile_card.done ? btn("Pedir para refazer a entrevista", (e) => act(e.target, async () => {
+          await post(`/api/v1/caregivers/${id}/profile/reopen`); caregiver(id);
+        }, "No próximo acesso, a entrevista abre de novo"), "hc-ghost hc-sm") : null,
+        c.profile_card.done ? null : h("p", { class: "hc-small hc-muted" }, "A entrevista abre sozinha quando a pessoa entrar no app."))),
+      h("h2", {}, "Cadastro"),
       edit,
       h("h2", {}, "Disponibilidade semanal"), h("p", { class: "hc-muted hc-small" }, "Use 24:00 para meia-noite. Para virar a noite, cadastre duas janelas (ex.: 19:00–24:00 e 00:00–07:00 do dia seguinte)."),
       availBox, h("div", { class: "hc-row" }, btn("+ Janela", () => availBox.append(winRow()), "hc-ghost hc-sm"), saveAvail),

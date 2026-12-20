@@ -129,7 +129,8 @@ def wa_inbox():
 @require_role("admin")
 def wa_simulate():
     """Simulador (só sem WhatsApp configurado): finge que `phone` mandou uma mensagem ao bot, processa na
-    hora e devolve as respostas. {"phone", "text"} ou {"phone", "button"} ou {"phone", "lat", "lng"}."""
+    hora e devolve as respostas. {"phone", "text"} ou {"phone", "button"} ou {"phone", "lat", "lng"} ou
+    {"phone", "audio": true} (nota de voz; a transcrição precisa estar ligada)."""
     _owner_only()
     from ..bot import process_inbox
     from ..whatsapp import SimulatedTransport, configured, dispatch_outbox
@@ -141,8 +142,11 @@ def wa_simulate():
     button = f.text("button", max_len=200)
     lat = f.number("lat", lo=-90, hi=90)
     lng = f.number("lng", lo=-180, hi=180)
+    audio = bool(body().get("audio"))
     f.check()
-    if button:
+    if audio:  # nota de voz simulada: o texto vem de TRANSCRIBE_DRY_TEXT (ou do campo text, nos testes)
+        msg = {"kind": "audio", "text": "", "button": None, "media_id": "1", "mime": "audio/ogg"}
+    elif button:
         msg = {"kind": "interactive", "text": "", "button": button, "media_id": None}
     elif lat is not None and lng is not None:
         msg = {"kind": "location", "text": "", "button": None, "media_id": None, "lat": lat, "lng": lng}

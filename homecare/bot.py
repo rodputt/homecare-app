@@ -7,6 +7,10 @@ Botões: offer:accept|decline:<convocação>, confirm|cantgo:<plantão>, checkin
   task:<plantão>:<tarefa>, terms:accept|help, extrato.
 Familiares: a mensagem é repassada à coordenação. Número desconhecido recebe uma orientação por dia.
 
+Com ANTHROPIC_API_KEY, texto livre e áudio (transcrito em transcribe.py) vão para a Dona Claudia com LLM
+(claudia.py), que decide quais destas ações usar e conversa quando nenhuma serve. Botão, localização,
+foto e comando exato de uma palavra continuam no caminho fixo abaixo. Se o LLM falhar, vale o menu.
+
 Cada mensagem é processada numa transação própria; erro inesperado tenta de novo e, na terceira vez,
 vai para revisão (status review) sem travar a fila.
 """
@@ -21,7 +25,7 @@ from typing import Any
 from heroku_app import get_db
 from psycopg.types.json import Jsonb
 
-from . import care
+from . import care, claudia
 from .accounts import activate
 from .audit import audit
 from .http import ApiError
@@ -108,6 +112,12 @@ def handle(cur: Any, row: dict, tr: Any) -> None:
     cur.execute("SELECT id, agency_id, role, name, email, phone, status FROM users WHERE phone = %s", (phone,))
     user = cur.fetchone()
     ctx = Ctx(cur, phone, user, row["id"])
+    ctx.tr, ctx.meta_id = tr, row.get("meta_id")
+    if msg.get("kind") == "audio" and (user is not None and user["status"] == "active" or
+                                       (user is None and _is_contact(cur, phone))):
+        msg = _transcribed(ctx, msg, tr)
+        if msg is None:
+            return
     if user is None or user["status"] == "disabled":
         if not _family(ctx, msg):
             today = datetime.now(timezone.utc).date().isoformat()
@@ -127,13 +137,50 @@ def handle(cur: Any, row: dict, tr: Any) -> None:
         ctx.reply(f"Não deu certo: {exc.message}.")
 
 
+def _is_contact(cur: Any, phone: str) -> bool:
+    cur.execute("SELECT 1 FROM patient_contacts WHERE phone = %s LIMIT 1", (phone,))
+    return cur.fetchone() is not None
+
+
+def _transcribed(ctx: Ctx, msg: dict, tr: Any) -> dict | None:
+    """Áudio -> mensagem de texto marcada como áudio. Sem transcrição, explica e devolve None."""
+    from . import transcribe
+    if not transcribe.configured():
+        ctx.reply("Ainda não consigo ouvir áudios por aqui. Pode escrever, por favor?")
+        return None
+    try:
+        data = b"audio-simulado" if getattr(tr, "simulated", False) else tr.download_media(
+            msg["media_id"], max_bytes=transcribe.MAX_BYTES)
+        text = transcribe.transcribe(data, msg.get("mime") or "audio/ogg")
+    except Exception as exc:  # noqa: BLE001 - áudio ruim não pode travar a fila
+        log.warning("áudio não transcrito: %s", exc)
+        ctx.reply("Não consegui entender o áudio. Pode mandar de novo ou escrever?")
+        return None
+    return {**msg, "kind": "text", "text": text, "audio": True}
+
+
+def _llm(ctx: Ctx, text: str, role: str, contact: dict | None = None, audio: bool = False) -> bool:
+    """Tenta a Dona Claudia com LLM. False quando ela não está ligada ou não respondeu (vale o caminho fixo)."""
+    if not claudia.enabled() or not text.strip():
+        return False
+    try:
+        with ctx.cur.connection.transaction():
+            claudia.respond(ctx, text, role=role, contact=contact, audio=audio)
+        return True
+    except claudia.ClaudiaUnavailable:
+        return False
+
+
 def _family(ctx: Ctx, msg: dict) -> bool:
     cur = ctx.cur
-    cur.execute("SELECT c.id, c.name, p.name AS patient, p.agency_id, p.service_line FROM patient_contacts c "
+    cur.execute("SELECT c.id, c.name, c.relation, p.name AS patient, p.agency_id, p.service_line FROM patient_contacts c "
                 "JOIN patients p ON p.id = c.patient_id WHERE c.phone = %s ORDER BY c.id LIMIT 1", (ctx.phone,))
     contact = cur.fetchone()
     if contact is None:
         return False
+    if msg.get("kind") == "text" and not msg.get("button") and _llm(
+            ctx, msg.get("text") or "", "family", contact, bool(msg.get("audio"))):
+        return True
     text = msg.get("text") or f"[{msg.get('kind')}]"
     notify_staff(cur, contact["agency_id"], f"Mensagem de {contact['name']} (família de {contact['patient']}, "
                  f"{ctx.phone}): {text[:800]}", f"fwd:{ctx.inbox_id}", line=contact["service_line"])
@@ -190,7 +237,7 @@ def _caregiver(ctx: Ctx, msg: dict, button: str, tr: Any) -> None:
     if kind == "image":
         return _photo(ctx, msg, tr)
     if kind != "text":
-        return ctx.reply("Por enquanto eu entendo texto, fotos e localização. Para áudio, escreva a nota.")
+        return ctx.reply("Por enquanto eu entendo texto, áudio, fotos e localização.")
     text = msg.get("text") or ""
     folded = fold(text)
     first, _, rest_folded = folded.partition(" ")
@@ -199,6 +246,11 @@ def _caregiver(ctx: Ctx, msg: dict, button: str, tr: Any) -> None:
     if command is None and state.get("await") in ("nota", "ocorrencia"):
         _set_state(ctx.cur, ctx.phone, {})
         return _note(ctx, text) if state["await"] == "nota" else _incident(ctx, text)
+    # Comando exato ("agenda", "cheguei", "nota <texto>") segue o caminho fixo; o resto vai para o LLM.
+    exact = command is not None and (not rest_folded or command in ("nota", "ocorrencia"))
+    if not exact and _llm(ctx, text, "caregiver", audio=bool(msg.get("audio"))):
+        _set_state(ctx.cur, ctx.phone, {})
+        return None
     _set_state(ctx.cur, ctx.phone, {})
     if command == "agenda":
         return _agenda(ctx)
@@ -410,6 +462,10 @@ def _extrato(ctx: Ctx) -> None:
 # --------------------------------------------------------------------------- equipe
 
 def _staff(ctx: Ctx, msg: dict, button: str) -> None:
+    text = msg.get("text") or ""
+    if (msg.get("kind") == "text" and not button and fold(text) != "buracos"
+            and _llm(ctx, text, "staff", audio=bool(msg.get("audio")))):
+        return None
     if fold(msg.get("text") or "").startswith("buracos"):
         now = datetime.now(timezone.utc)
         ctx.cur.execute("SELECT sh.starts_at, sh.status, p.name FROM shifts sh JOIN patients p ON p.id = sh.patient_id "

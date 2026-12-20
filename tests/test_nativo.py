@@ -105,3 +105,52 @@ def test_family_deletes_own_account(app, api, db, team, agency):
 def test_store_pages_in_app_mode(app, db, path):
     html = app.test_client().get(path, headers=APP_UA).get_data(as_text=True)
     assert "hc-nativo" in html and "hc-doc-logo" not in html
+
+
+# ------------------------------------------------------------------------------------------ abas do app
+
+def _tabs(api, uid):
+    api.login(uid)
+    r = api.c.get("/app/abas")
+    assert r.status_code == 200 and r.headers["Cache-Control"] == "no-store"
+    return r.json
+
+
+def test_tabs_by_role_and_service_line(app, api, db, team):
+    assert app.test_client().get("/app/abas").json == {"role": None, "tabs": []}
+    d = _tabs(api, team["ana"])
+    assert d["role"] == "caregiver" and [t["title"] for t in d["tabs"]] == ["Hoje", "Agenda", "Ganhos", "Perfil"]
+    assert d["tabs"][3]["also"] == ["/conta"]
+
+    db.query("UPDATE patients SET name = 'Dona Lúcia Fernandes' WHERE id = %s", (team["pid"],))
+    rita = db.query("INSERT INTO users (agency_id, role, name, email, status) SELECT agency_id, 'family', 'Rita', "
+                    "'rita.abas@example.com', 'active' FROM patients WHERE id = %s RETURNING id", (team["pid"],))[0]["id"]
+    assert [t["title"] for t in _tabs(api, rita)["tabs"]] == ["Hoje", "Perfil", "Equipe", "Pagar"]   # ainda sem idoso
+    db.query("INSERT INTO patient_contacts (patient_id, user_id, name) VALUES (%s, %s, 'Rita')", (team["pid"], rita))
+    d = _tabs(api, rita)
+    assert d["role"] == "family" and [t["title"] for t in d["tabs"]] == ["Hoje", "Lúcia", "Equipe", "Pagar"]
+    assert [t["path"] for t in d["tabs"]] == ["/familia#/hoje", "/familia#/idoso", "/familia#/equipe", "/familia#/pagamentos"]
+    db.query("UPDATE patients SET service_line = 'cleaning' WHERE id = %s", (team["pid"],))
+    assert _tabs(api, rita)["tabs"][1]["title"] == "Casa"
+
+
+def test_native_tabs_match_the_web_bars_and_the_android_icons(app, api, db, team):
+    import re
+    from pathlib import Path
+    root = Path(__file__).parent.parent
+    kt = (root / "android/app/src/main/java/com/somoseca/app/Tabs.kt").read_text()
+    icons = set(re.findall(r'"(\w+)" to R\.drawable', kt))
+    from homecare.nativo import tabs_for
+    for role, page in (("caregiver", "app"), ("family", "familia")):
+        with app.app_context():
+            tabs = tabs_for({"id": 0, "role": role})
+        web = re.findall(r'<a href="(#/\w+)"', (root / f"homecare/templates/{page}.html").read_text())
+        assert [t["path"] for t in tabs] == [f"/{page}{href}" for href in web]
+        assert {t["android"] for t in tabs} <= icons
+
+
+def test_shortcuts_disappear_only_where_the_app_has_all_tabs(app, db):
+    c = app.test_client()
+    page = lambda ua: c.get("/entrar", headers={"User-Agent": ua}).get_data(as_text=True)  # noqa: E731
+    assert "hc-nativo-abas" not in page("x EcaApp-iOS/1.0.0") and "hc-nativo" in page("x EcaApp-iOS/1.0.0")
+    assert "hc-nativo-abas" in page("x EcaApp-iOS/1.0.1") and "hc-nativo-abas" in page("x EcaApp-Android/1.1")

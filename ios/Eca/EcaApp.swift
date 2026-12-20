@@ -51,7 +51,7 @@ struct TabBar: View {
                             .symbolRenderingMode(.monochrome)
                             .font(.system(size: 20, weight: on ? .semibold : .regular))
                             .frame(height: 24)
-                        Text(tab.title).font(.system(size: 10, weight: on ? .semibold : .medium))
+                        Text(tab.title).font(.system(size: 10, weight: on ? .semibold : .medium)).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, minHeight: 49)
                     .foregroundStyle(on ? Look.ink : Look.muted)

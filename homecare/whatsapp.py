@@ -82,6 +82,7 @@ def normalize(m: dict) -> dict | None:
             return None
     elif kind in ("audio", "video", "document", "sticker"):
         out["media_id"] = m.get(kind, {}).get("id")
+        out["mime"] = str(m.get(kind, {}).get("mime_type", ""))[:100]
     else:
         return None
     return out
@@ -126,8 +127,15 @@ def store_webhook(payload: dict) -> int:
                 if change.get("field") != "messages" or v.get("metadata", {}).get("phone_number_id") != phone_id:
                     continue
                 for st in v.get("statuses", []):
-                    cur.execute("UPDATE wa_outbox SET delivery = %s WHERE meta_id = %s",
-                                (str(st.get("status", ""))[:20], str(st.get("id", ""))))
+                    errs = st.get("errors") or []
+                    err = None
+                    if errs and isinstance(errs[0], dict):  # motivo da falha de entrega (código e texto da Meta)
+                        e = errs[0]
+                        detail = (e.get("error_data") or {}).get("details") or e.get("message") or e.get("title") or ""
+                        err = f"Meta {e.get('code', '')}: {detail}"[:300]
+                    cur.execute("UPDATE wa_outbox SET delivery = %s, last_error = coalesce(%s, last_error) "
+                                "WHERE meta_id = %s",
+                                (str(st.get("status", ""))[:20], err, str(st.get("id", ""))))
                 for m in v.get("messages", []):
                     peer = br_mobile(str(m.get("from", "")))
                     if not PEER.match(peer) or not m.get("id") or (peers is not None and peer not in peers):
@@ -144,7 +152,18 @@ def store_webhook(payload: dict) -> int:
                     stored += cur.rowcount
                     cur.execute("UPDATE users SET wa_last_inbound_at = %s WHERE phone = %s",
                                 (datetime.fromtimestamp(msg["at"], timezone.utc), "+" + peer))
+        if stored:
+            wake_worker(cur)
     return stored
+
+
+WAKE_CHANNEL = "wa_wake"
+
+
+def wake_worker(cur: Any) -> None:
+    """Acorda o worker na hora (LISTEN/NOTIFY; o aviso só sai quando a transação confirma).
+    Sem isso, código de login e respostas esperam o próximo ciclo de 30 s."""
+    cur.execute("SELECT pg_notify(%s, '')", (WAKE_CHANNEL,))
 
 
 # --------------------------------------------------------------------------- envio
@@ -204,6 +223,15 @@ class MetaTransport:
             raise ValueError("arquivo grande demais")
         return data
 
+    def typing(self, message_id: str) -> None:
+        """Marca a mensagem como lida e mostra "digitando..." (some ao responder ou em 25 s). Melhor esforço."""
+        try:
+            _api("POST", self.base + "/messages", headers=self.headers, json={
+                "messaging_product": "whatsapp", "status": "read", "message_id": message_id,
+                "typing_indicator": {"type": "text"}})
+        except Exception as exc:  # noqa: BLE001 - sem indicador a conversa segue igual
+            log.info("indicador de digitando falhou: %s", exc)
+
     def send_template(self, to: str, name: str, params: list[str], buttons: list[str]) -> str:
         components: list[dict] = []
         if params:
@@ -236,6 +264,9 @@ class SimulatedTransport:
 
     def download_media(self, media_id: str, max_bytes: int = 5 * 1024 * 1024) -> bytes:
         raise RuntimeError("modo simulado: sem download de mídia")
+
+    def typing(self, message_id: str) -> None:
+        return None
 
 
 def transport() -> MetaTransport | SimulatedTransport:

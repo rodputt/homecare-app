@@ -23,7 +23,7 @@ from heroku_app import get_db
 from homecare import jobs
 from homecare.bot import process_inbox
 from homecare.shifts import agency_tz, generate_shifts, transition
-from homecare.whatsapp import dispatch_outbox, transport
+from homecare.whatsapp import WAKE_CHANNEL, dispatch_outbox, transport
 
 log = logging.getLogger("worker")
 LOCK_KEY = 727_101
@@ -66,10 +66,58 @@ def run_once(horizon_days: int | None = None, tr=None) -> dict:
             stats["gap_alerts"] += jobs.gap_alerts(cur, agency_id, tz, now)
             stats["summaries"] += jobs.family_summaries(cur, agency_id, tz, now)
             stats["agencies"] += 1
+        cur.execute("DELETE FROM wa_chat WHERE created_at < now() - interval '30 days'")  # memória da Dona Claudia
     tr = tr or transport()
     stats["inbox"] = process_inbox(tr)
     stats["outbox"] = dispatch_outbox(tr)
     return stats
+
+
+def run_messages(tr=None) -> dict:
+    """Caminho rápido: só as mensagens (entrada e saída), sem a agenda. Roda quando o banco avisa
+    que chegou mensagem ou entrou algo na fila (código de login, resposta da Dona Claudia)."""
+    tr = tr or transport()
+    return {"inbox": process_inbox(tr), "outbox": dispatch_outbox(tr)}
+
+
+class Waker:
+    """Conexão dedicada com LISTEN wa_wake. Se cair, reconecta; sem ela, o worker volta ao ciclo fixo."""
+
+    def __init__(self) -> None:
+        self.conn = None
+
+    def _connect(self) -> None:
+        import psycopg
+        try:
+            self.conn = psycopg.connect(get_db().url, autocommit=True)
+            self.conn.execute(f"LISTEN {WAKE_CHANNEL}")
+        except Exception:  # noqa: BLE001
+            log.exception("LISTEN indisponível; seguindo só com o ciclo fixo")
+            self.conn = None
+
+    def wait(self, seconds: float) -> bool:
+        """Espera até `seconds` por um aviso. True se acordou por aviso."""
+        if self.conn is None or self.conn.closed:
+            self._connect()
+        if self.conn is None:
+            time.sleep(min(seconds, 1.0))
+            return False
+        try:
+            woke = False
+            for _ in self.conn.notifies(timeout=min(seconds, 1.0), stop_after=1):
+                woke = True
+            if woke:  # junta avisos em rajada num ciclo só
+                for _ in self.conn.notifies(timeout=0.2):
+                    pass
+            return woke
+        except Exception:  # noqa: BLE001
+            log.exception("LISTEN caiu; reconectando")
+            try:
+                self.conn.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self.conn = None
+            return False
 
 
 def _handle_stop(*_):
@@ -86,15 +134,21 @@ def main() -> None:
     app = create_app()  # contexto para storage de fotos e configuração
     ctx = app.app_context()
     ctx.push()
+    waker = Waker()
+    next_full = 0.0
+    woke = False
     while not _stop:
         try:
-            log.info("ciclo: %s", run_once())
+            if time.monotonic() >= next_full:
+                next_full = time.monotonic() + interval
+                log.info("ciclo: %s", run_once())
+            elif woke:
+                log.info("mensagens: %s", run_messages())
         except Exception:  # noqa: BLE001 - o worker não pode morrer por um ciclo ruim
             log.exception("ciclo falhou")
-        for _ in range(interval):
-            if _stop:
-                break
-            time.sleep(1)
+        woke = False
+        while not _stop and not woke and time.monotonic() < next_full:
+            woke = waker.wait(next_full - time.monotonic())
 
 
 if __name__ == "__main__":

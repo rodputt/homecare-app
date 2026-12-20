@@ -245,6 +245,101 @@ PHONE_ENV = {  # variável -> conta de teste que recebe o celular real
 }
 
 
+# Perfis prontos (entrevista já respondida) para o painel e a família terem o que mostrar. A Ana e a Lia
+# ficam sem perfil de propósito: quem entra com elas vê a entrevista abrir sozinha.
+DEMO_PROFILES = {
+    "bruno" + DOMAIN: ({"experiencia": "3-5", "formacao": ["curso_cuidador", "primeiros_socorros"],
+                        "especialidades": ["alzheimer", "cadeirante"], "cuidados": ["banho", "remedios", "passeio"],
+                        "jeito": ["paciencia", "calma"], "idiomas": ["pt"], "extras": ["nao_fuma", "pernoite", "vacinas"]},
+                       "Oi, eu sou Bruno. Trabalho cuidando de pessoas há 3 a 5 anos, com experiência em Alzheimer "
+                       "e cadeira de rodas. Gosto de passeio e de manter a rotina dos remédios em dia."),
+    "carla" + DOMAIN: ({"experiencia": "10+", "formacao": ["tecnico", "primeiros_socorros"],
+                        "especialidades": ["acamado", "pos_operatorio", "sonda", "paliativo"],
+                        "cuidados": ["remedios", "banho", "comida"], "jeito": ["carinho", "organizacao", "discricao"],
+                        "idiomas": ["pt", "es"], "extras": ["nao_fuma", "vacinas", "referencias", "carro"]},
+                       "Oi, eu sou Carla, técnica de enfermagem há mais de 10 anos. Cuido de pessoas acamadas e "
+                       "em pós-operatório, com sonda e curativos. As famílias elogiam meu carinho e a organização."),
+    "joana" + DOMAIN: ({"experiencia": "5-10", "servicos": ["dia_a_dia", "pesada", "passar", "organizar"],
+                        "produtos": "casa", "jeito": ["capricho", "pontualidade", "discricao"], "idiomas": ["pt"],
+                        "extras": ["nao_fuma", "pets", "referencias"]},
+                       "Oi, eu sou Joana. Trabalho com limpeza há 5 a 10 anos. Faço do dia a dia à limpeza pesada, "
+                       "passo roupa e organizo armários. Os clientes elogiam meu capricho e a pontualidade."),
+}
+
+
+# Perfil de idoso contado pela família (entrevista do app Eça Família). A Dona Lúcia fica sem, para a Rita
+# (familia@) fazer a entrevista ao entrar; a Dona Maria já vem pronta, como exemplo no painel.
+DEMO_ELDERS = {
+    "Dona Maria Oliveira": ({"chamar": "Dona Maria", "mobilidade": "andador", "saude": ["pressao"],
+                             "ajuda": ["banho", "remedios", "passeio"], "jeito": ["conversa", "alegre"],
+                             "gostos": ["musica", "plantas", "fe"], "comida": ["sal"], "preferencia": "mulher"},
+                            "Viúva, mãe da Carla e avó de três. Liga o rádio logo cedo e adora conversar "
+                            "sobre as plantas da varanda. Usa andador e precisa de ajuda no banho."),
+}
+
+
+def apply_demo_profiles(db) -> int:
+    """Preenche os perfis de exemplo que ainda estão vazios. Idempotente."""
+    import json
+    n = 0
+    for email, (answers, bio) in DEMO_PROFILES.items():
+        rows = db.query("UPDATE caregivers c SET profile = %s::jsonb, bio = %s, profile_done_at = now() FROM users u "
+                        "WHERE u.id = c.user_id AND u.email = %s AND c.profile = '{}'::jsonb RETURNING c.user_id",
+                        (json.dumps(answers), bio, email))
+        n += len(rows)
+    for name, (answers, about) in DEMO_ELDERS.items():
+        n += len(db.query("UPDATE patients SET profile = %s::jsonb, about = %s, profile_done_at = now() "
+                          "WHERE name = %s AND profile = '{}'::jsonb RETURNING id", (json.dumps(answers), about, name)))
+    return n
+
+
+def apply_demo_family_history(db) -> int:
+    """Noites do Bruno com a Dona Lúcia nas duas últimas semanas (segunda, quarta e sexta, 22h às 6h), realizadas,
+    com chegada, saída, recado e a medicação feita: é o que a Rita (familia@) vê no Hoje, na Equipe e no que vira
+    fatura em Pagar. Só roda se a Dona Lúcia ainda não tem nenhum plantão realizado. Idempotente."""
+    from homecare.payroll import create_pay_item
+    rows = db.query("SELECT p.id, p.agency_id FROM patients p WHERE p.name = 'Dona Lúcia Fernandes' AND NOT EXISTS "
+                    "(SELECT 1 FROM shifts s WHERE s.patient_id = p.id AND s.status IN ('completed', 'approved', 'paid'))")
+    bruno = db.query("SELECT id FROM users WHERE email = %s", ("bruno" + DOMAIN,))
+    if not rows or not bruno:
+        return 0
+    pid, agency_id, cid = rows[0]["id"], rows[0]["agency_id"], bruno[0]["id"]
+    task = db.query("SELECT ct.id FROM care_tasks ct JOIN care_plans cp ON cp.id = ct.care_plan_id "
+                    "WHERE cp.patient_id = %s ORDER BY ct.position, ct.id LIMIT 1", (pid,))
+    notes = ["Noite tranquila. Tomou a medicação às 22h30 e dormiu bem.",
+             "Acordou às 2h um pouco agitada; conversamos e ouvimos música. Voltou a dormir.",
+             "Jantou bem e assistiu à novela antes de deitar. Noite sem intercorrências."]
+    today = datetime.now(TZ).date()
+    n = 0
+    with db.connection() as conn, conn.cursor() as cur:
+        for back in range(14, 0, -1):
+            day = today - timedelta(days=back)
+            if day.isoweekday() not in (1, 3, 5):
+                continue
+            starts = datetime(day.year, day.month, day.day, 22, tzinfo=TZ)
+            ends = starts + timedelta(hours=8)
+            if ends > datetime.now(TZ):
+                continue
+            cur.execute("SELECT 1 FROM shifts WHERE patient_id = %s AND status <> 'cancelled' AND starts_at < %s "
+                        "AND ends_at > %s", (pid, ends, starts))
+            if cur.fetchone():
+                continue
+            cur.execute("INSERT INTO shifts (agency_id, patient_id, starts_at, ends_at, required_category, caregiver_id, "
+                        "status) VALUES (%s, %s, %s, %s, 'cuidador', %s, 'completed') RETURNING *",
+                        (agency_id, pid, starts, ends, cid))
+            sh = cur.fetchone()
+            cur.execute("INSERT INTO attendances (shift_id, check_in_at, check_out_at, method) VALUES (%s, %s, %s, 'whatsapp')",
+                        (sh["id"], starts - timedelta(minutes=4), ends + timedelta(minutes=2)))
+            cur.execute("INSERT INTO care_notes (shift_id, author_id, body, source) VALUES (%s, %s, %s, 'whatsapp')",
+                        (sh["id"], cid, notes[n % len(notes)]))
+            if task:
+                cur.execute("INSERT INTO task_completions (shift_id, task_id, done_at) VALUES (%s, %s, %s)",
+                            (sh["id"], task[0]["id"], starts + timedelta(minutes=31)))
+            create_pay_item(cur, sh)
+            n += 1
+    return n
+
+
 def apply_demo_phones(db) -> list[str]:
     """Troca os telefones fictícios pelos reais das variáveis SEED_*_PHONE. Devolve o que mudou."""
     from homecare.http import normalize_phone
@@ -285,9 +380,15 @@ def main() -> int:
             billed = apply_demo_billing(db)
             admin = db.query("SELECT id FROM users WHERE email = %s", ("admin" + DOMAIN,))
             cleaning = apply_demo_cleaning(app, db, admin[0]["id"]) if admin else None
+            profiles = apply_demo_profiles(db)
+            nights = apply_demo_family_history(db)
             ag = db.query("SELECT agency_id FROM users WHERE email = %s", ("admin" + DOMAIN,))
             centrals = apply_demo_centrals(db, ag[0]["agency_id"]) if ag else 0
             db.close()
+            if nights:
+                print(f"Noites realizadas com a Dona Lúcia (demo da família): {nights}.")
+            if profiles:
+                print(f"Perfis de exemplo preenchidos: {profiles}.")
             if cleaning:
                 print(cleaning)
             if centrals:
@@ -296,7 +397,7 @@ def main() -> int:
                 print("Telefones da demonstração atualizados: " + ", ".join(changed))
             if billed:
                 print(f"Valor por hora e pagador definidos em {billed} idosos da demonstração.")
-            if not changed and not billed and not cleaning and not centrals:
+            if not changed and not billed and not cleaning and not profiles and not nights and not centrals:
                 print("Já existem contas de teste (@homecare.test). Nada a fazer.")
             return 0
         agency = db.query("SELECT id FROM agencies ORDER BY id LIMIT 1")
@@ -406,6 +507,7 @@ def main() -> int:
         apply_demo_billing(db)
         cleaning = apply_demo_cleaning(app, db, admin_id)
         apply_demo_centrals(db, agency_id)
+        apply_demo_profiles(db)
 
         db.close()
     print(f"Pronto: {len(cg_ids)} profissionais, {len(pids)} idosos, {filled} plantões escalados, "

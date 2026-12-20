@@ -4,12 +4,12 @@
 <header class="hc-header">
   <a class="hc-brandname" href="#/inicio"><img src="{{ url_for('static', filename='brand/eca-logo.svg') }}" alt="Eça"></a>
   <nav aria-label="Seções">
-    <a href="#/inicio">Início</a>
-    <a href="#/agenda">Agenda</a>
-    <a href="#/idosos">Clientes</a>
-    <a href="#/cuidadores">Profissionais</a>
-    <a href="#/pagamentos">Pagamentos</a>
-    {% if user.role == "admin" %}{% if not user.service_line %}<a href="#/whatsapp">WhatsApp</a>{% endif %}<a href="#/equipe">Equipe</a>{% endif %}
+    <a href="#/inicio" data-icon="chart">Início</a>
+    <a href="#/agenda" data-icon="calendar">Agenda</a>
+    <a href="#/idosos" data-icon="home">Clientes</a>
+    <a href="#/cuidadores" data-icon="user">Profissionais</a>
+    <a href="#/pagamentos" data-icon="wallet">Pagamentos</a>
+    {% if user.role == "admin" %}{% if not user.service_line %}<a href="#/whatsapp" data-icon="chat">WhatsApp</a>{% endif %}<a href="#/equipe" data-icon="people">Equipe</a>{% endif %}
   </nav>
   <span class="hc-who">{% if user.service_line %}<span class="hc-central">{{ "Central Cleaner" if user.service_line == "cleaning" else "Central Home Care" }}</span> · {% endif %}{{ user.name }} ·
     <form method="post" action="/logout" class="hc-inline"><button class="hc-linkbtn" type="submit">Sair</button></form>
