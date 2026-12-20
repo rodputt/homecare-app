@@ -82,7 +82,7 @@
     if (!CLEANING) {
       const comp = await get("/api/v1/family/companion").catch(() => null);
       const next = comp && comp.patients.flatMap((c) => c.upcoming)[0];
-      parts.splice(2, 0, h("a", { class: "hc-nudge", href: "#/companhia" }, icon("chat"),
+      parts.splice(2, 0, h("a", { class: "hc-nudge", href: "#/companhia" }, h("span", { class: "hc-purpose-ic is-sm" }, icon("care")),
         h("span", {}, h("strong", {}, "Companhia"), h("small", {}, next
           ? `${next.purpose_label} · ${dayTime(next.starts_at)}`
           : "Conversa, consulta, mercado")), icon("arrow")));
@@ -146,35 +146,52 @@
                      completed: "completed", approved: "completed", paid: "completed", no_show: "no_show" };
   let companion = null;
 
+  // Motivo já escolhido na tela da Companhia: o formulário abre com ele marcado.
+  let pickedPurpose = null;
+  const SUBLINE = { conversa: "Um café e boa prosa", consulta: "Vai junto e anota tudo", mercado: "Compras e farmácia",
+                    passeio: "Praça, missa, visita", celular: "Vídeo com a família", casa: "Arrumar, cozinhar junto" };
+
   async function companionPage() {
     companion = await get("/api/v1/family/companion");
     const icons = Object.fromEntries(companion.purposes.map((p) => [p.value, p.icon]));
-    const parts = [h("a", { class: "hc-linkbtn hc-backlink", href: "#/hoje" }, "← Hoje"), h("h1", {}, "Companhia"),
-      h("p", { class: "hc-muted" }, "Alguém da equipe por algumas horas.")];
+    const c0 = companion.patients[0];
+    const parts = [h("a", { class: "hc-linkbtn hc-backlink", href: "#/hoje" }, "← Hoje"),
+      h("section", { class: "hc-comp-hero" },
+        h("span", { class: "hc-comp-badge" }, icon("care")),
+        h("h1", {}, "Companhia"),
+        h("p", { class: "hc-muted" }, c0 ? `Alguém da equipe com ${shortName(c0.patient_name)} por algumas horas.` : "Alguém da equipe por algumas horas."),
+        h("ol", { class: "hc-comp-steps" },
+          h("li", {}, icon("chat"), h("span", {}, "Você pede")),
+          h("li", {}, icon("people"), h("span", {}, "Alguém perto aceita")),
+          h("li", {}, icon("star"), h("span", {}, "Você avalia"))))];
     for (const c of companion.patients) {
       if (companion.patients.length > 1) parts.push(h("h2", {}, shortName(c.patient_name)));
-      parts.push(h("a", { class: "hc-btn hc-block", href: `#/pedir-companhia/${c.patient_id}` }, icon("chat"), "Pedir companhia"));
+      // Cada motivo é um atalho: toca e o pedido abre com ele marcado.
+      parts.push(h("h2", {}, "O que vai ser?"),
+        h("div", { class: "hc-purposes" }, companion.purposes.map((p) =>
+          h("a", { class: "hc-purpose", href: `#/pedir-companhia/${c.patient_id}`, onclick: () => { pickedPurpose = p.value; } },
+            h("span", { class: "hc-purpose-ic" }, icon(p.icon)), h("strong", {}, p.label), h("small", {}, SUBLINE[p.value] || "")))));
       parts.push(h("h2", {}, "Próximas"), c.upcoming.length
         ? h("ul", { class: "hc-rows" }, c.upcoming.map((v) => h("li", {}, h("div", { class: "hc-rowlink hc-comp" },
-            icon(icons[v.purpose] || "chat"),
+            h("span", { class: "hc-purpose-ic is-sm" }, icon(icons[v.purpose] || "care")),
             h("span", {}, v.purpose_label, " ", chip(COMP_DOT[v.status], COMP_STATUS[v.status]),
               h("small", {}, `${dayTime(v.starts_at)}–${time(v.ends_at)}${v.caregiver ? " · " + v.caregiver.name.split(" ")[0] : ""}`)),
             v.can_cancel ? h("button", { class: "hc-linkbtn", type: "button",
               onclick: (e) => act(e.target, () => post(`/api/v1/family/companion/${v.id}/cancel`).then(companionPage), "Visita cancelada") }, "Cancelar") : null))))
-        : empty("Nenhuma marcada."));
+        : h("p", { class: "hc-meta hc-muted" }, icon("calendar"), h("span", {}, "Nenhuma marcada.")));
       if (c.past.length) {
         parts.push(h("h2", {}, "Feitas"), h("ul", { class: "hc-rows" }, c.past.map((v) => h("li", {}, h("div", { class: "hc-rowlink hc-comp" },
-          v.caregiver ? avatar(v.caregiver, "sm") : icon(icons[v.purpose] || "chat"),
-          h("span", {}, `${v.purpose_label} · ${v.caregiver ? v.caregiver.name.split(" ")[0] : "Equipe"}`, h("small", {}, dayTime(v.starts_at))),
+          v.caregiver ? avatar(v.caregiver, "sm") : h("span", { class: "hc-purpose-ic is-sm" }, icon(icons[v.purpose] || "care")),
+          h("span", {}, h("span", { class: "hc-meta" }, icon(icons[v.purpose] || "care"), h("span", {}, `${v.purpose_label} · ${v.caregiver ? v.caregiver.name.split(" ")[0] : "Equipe"}`)),
+            h("small", {}, dayTime(v.starts_at))),
           v.can_rate ? stars(v) : v.rating ? h("span", { class: "hc-stars is-done", "aria-label": `${v.rating} de 5` },
             [1, 2, 3, 4, 5].map((n) => icon("star", n <= v.rating ? "is-on" : ""))) : null)))));
       }
-      parts.push(h("details", {}, h("summary", {}, icon("help"), h("span", {}, "Como funciona")),
-        h("div", { class: "hc-metas" },
-          meta("wallet", `${money(c.hourly_cents)} por hora, na mesma fatura`),
-          meta("people", "Alguém da equipe, perto e livre"),
-          meta("x", "Sem banho, troca ou remédio"),
-          meta("timer", "Peça com 12h de antecedência; cancele até 2h antes"))));
+      parts.push(h("ul", { class: "hc-comp-facts" },
+        h("li", {}, icon("wallet"), h("span", {}, h("strong", {}, money(c.hourly_cents)), " por hora")),
+        h("li", {}, icon("shield"), h("span", {}, "Só gente da equipe")),
+        h("li", {}, icon("x"), h("span", {}, "Sem banho nem remédio")),
+        h("li", {}, icon("timer"), h("span", {}, "Cancele até 2h antes"))));
     }
     if (!companion.patients.length) parts.push(empty("Companhia é para famílias do Home Care."));
     clear(view, ...parts);
@@ -194,9 +211,11 @@
     companion = companion || await get("/api/v1/family/companion");
     const c = companion.patients.find((x) => x.patient_id === pid) || companion.patients[0];
     if (!c) { location.hash = "#/companhia"; return; }
-    let purpose = null;
+    let purpose = pickedPurpose;
+    pickedPurpose = null;
     const opts = companion.purposes.map((p) => {
-      const b = h("button", { class: "hc-option", type: "button", "aria-pressed": "false" }, icon(p.icon), p.label);
+      const b = h("button", { class: "hc-purpose", type: "button", "aria-pressed": String(p.value === purpose) },
+        h("span", { class: "hc-purpose-ic" }, icon(p.icon)), h("strong", {}, p.label));
       b.addEventListener("click", () => { purpose = p.value; for (const o of opts) o.setAttribute("aria-pressed", String(o === b)); sync(); });
       return b;
     });
@@ -214,7 +233,7 @@
     }
     dur.addEventListener("change", sync);
     const form = h("form", { class: "hc-stack" },
-      h("div", { class: "hc-options" }, opts),
+      h("div", { class: "hc-purposes is-pick", role: "group", "aria-label": "Motivo da visita" }, opts),
       HC.field("Dia", day), HC.field("Começa", start), HC.field("Duração", dur), HC.field("Recado (opcional)", note),
       cost, send);
     form.addEventListener("submit", (e) => {
