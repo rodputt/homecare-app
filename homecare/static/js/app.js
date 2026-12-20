@@ -12,6 +12,7 @@
   const hello = () => { const hr = new Date().getHours(); return hr < 12 ? "Bom dia" : hr < 18 ? "Boa tarde" : "Boa noite"; };
   document.getElementById("today-date").textContent = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", month: "short" }).format(new Date());
   // Perfil incompleto: a entrevista abre sozinha na primeira vez. "Agora não" vale até fechar o app.
+  // Quem decide é o servidor ("ask"): não abre no meio de um plantão nem na conta da revisão das lojas.
   let profileState = null;
   const myProfile = async () => (profileState = profileState || await get("/api/v1/my/profile"));
   const LATER = "hc-perfil-depois";
@@ -20,7 +21,7 @@
     let name = location.hash.replace(/^#\//, "") || "hoje";
     document.body.classList.toggle("hc-interviewing", name === "entrevista" || name === "editar-perfil");
     if (name === "hoje" && !sessionStorage.getItem(LATER)) {
-      try { if (!(await myProfile()).done) { history.replaceState(null, "", "#/entrevista"); name = "entrevista"; document.body.classList.add("hc-interviewing"); } } catch (_) { /* segue para hoje */ }
+      try { if ((await myProfile()).ask) { history.replaceState(null, "", "#/entrevista"); name = "entrevista"; document.body.classList.add("hc-interviewing"); } } catch (_) { /* segue para hoje */ }
     }
     for (const a of document.querySelectorAll(".hc-tabbar a")) {
       if (a.getAttribute("href") === `#/${name}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");

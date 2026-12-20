@@ -80,6 +80,29 @@ def test_interview_saves_step_by_step_and_finishes(api, people):
     assert card["facts"][0]["text"] == "5 a 10 anos de experiência"
 
 
+def test_interview_opens_by_itself_only_when_it_may(api, db, agency, people):
+    from homecare.nativo import review_email
+    pid = make_patient(api, "Dona Lúcia")
+    api.login(people["ana"])
+    assert api.get("/my/profile").json["ask"] is True
+    # Com um plantão em andamento, não atrapalha; depois do check-out, volta a perguntar.
+    now = datetime.now(TZ)
+    sid = db.query("INSERT INTO shifts (agency_id, patient_id, starts_at, ends_at, required_category, caregiver_id, status) "
+                   "VALUES (%s, %s, %s, %s, 'cuidador', %s, 'in_progress') RETURNING id",
+                   (agency["id"], pid, now, now + timedelta(hours=4), people["ana"]))[0]["id"]
+    assert api.get("/my/profile").json["ask"] is False
+    db.query("UPDATE shifts SET status = 'completed' WHERE id = %s", (sid,))
+    assert api.get("/my/profile").json["ask"] is True
+    # Conta da revisão das lojas: nunca abre sozinha.
+    db.query("UPDATE users SET email = %s WHERE id = %s", (review_email(), people["ana"]))
+    r = api.get("/my/profile").json
+    assert r["ask"] is False and r["done"] is False
+    # Perfil completo: não pergunta mais.
+    api.login(people["bruno"])
+    api.put("/my/profile", {"done": True})
+    assert api.get("/my/profile").json["ask"] is False
+
+
 def test_photo_is_square_small_and_without_metadata(api, people):
     api.login(people["ana"])
     r = api.c.post("/api/v1/my/profile/photo", data={"photo": (io.BytesIO(_jpeg()), "eu.jpg")},
