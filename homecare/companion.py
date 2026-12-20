@@ -19,10 +19,10 @@ from .shifts import agency_tz, assign, cancel, candidates
 
 # Motivo da visita: rótulo curto e ícone (common.js).
 PURPOSES: dict[str, tuple[str, str]] = {
-    "conversa": ("Conversa", "chat"),
-    "consulta": ("Consulta", "doc"),
-    "mercado": ("Mercado", "food"),
-    "passeio": ("Passeio", "walk"),
+    "conversa": ("Conversa", "coffee"),
+    "consulta": ("Consulta", "steth"),
+    "mercado": ("Mercado", "cart"),
+    "passeio": ("Passeio", "sun"),
     "celular": ("Celular", "phone"),
     "casa": ("Em casa", "home"),
 }
