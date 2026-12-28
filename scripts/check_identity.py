@@ -33,7 +33,7 @@ GENERIC_FONTS = {
     "inherit", "initial", "unset", "revert",
 }
 SCAN_SUFFIXES = {".html", ".htm", ".jinja", ".j2", ".css", ".js"}
-SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "site-packages"}
+SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "site-packages", "build"}
 
 HEX_RE = re.compile(r"(?<![\w&])#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b")
 FONT_RE = re.compile(r"font-family\s*:\s*([^;}<>]+)", re.I)

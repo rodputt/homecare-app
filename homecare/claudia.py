@@ -40,6 +40,9 @@ class ClaudiaUnavailable(RuntimeError):
 
 
 def enabled() -> bool:
+    from .play_review import active
+    if active():
+        return False
     if os.environ.get("CLAUDIA_LLM", "").lower() == "off":
         return False
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("CLAUDIA_DRY_RUN") == "1")

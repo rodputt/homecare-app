@@ -73,7 +73,13 @@ def test_family_requests_and_closest_companion_is_invited(api, db):
 def test_request_rules(api, db):
     pid, ana, bia, fam = _setup(api, db)
     api.login(fam)
-    soon = datetime.now(TZ) + timedelta(hours=3)
+    # The lead-time case must be inside the allowed 07:00–21:00 window
+    # regardless of when CI runs, so it exercises lead time, not opening hours.
+    soon = datetime.now(TZ).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    if soon.hour >= 21:
+        soon = (soon + timedelta(days=1)).replace(hour=7)
+    elif soon.hour < 7:
+        soon = soon.replace(hour=7)
     bad = [({"date": soon.date().isoformat(), "start": soon.strftime("%H:00"), "minutes": 60}, "12 horas"),
            ({"date": _tomorrow(), "start": "05:00", "minutes": 60}, "07:00"),
            ({"date": _tomorrow(), "start": "20:00", "minutes": 120}, "21:00"),

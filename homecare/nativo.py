@@ -14,7 +14,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, current_app, jsonify, render_template, request, session
+from flask import Blueprint, current_app, g, jsonify, render_template, request, session
 
 from heroku_app import get_db
 
@@ -134,7 +134,8 @@ def delete_account():
     if str(data.get("confirm", "")).strip().upper() != "EXCLUIR":
         raise ApiError(400, "escreva EXCLUIR para confirmar")
     me_ = current()
-    if me_["email"] and me_["email"].lower() == review_email():
+    from . import play_review
+    if play_review.active() or (me_["email"] and me_["email"].lower() == review_email()):
         # A conta da revisão das lojas volta a cada entrada; aqui só sai da sessão.
         session.clear()
         return jsonify({"ok": True, "next": "/entrar?excluida=1"})
@@ -182,6 +183,26 @@ def review_sign_in():
     csrf_guard()
     expected = _code(os.getenv("REVIEW_CODE", ""))
     given = _code(str(body().get("code", "")))
+    from . import play_review
+    match = play_review.match_code(given)
+    if match:
+        email, role, path = match
+        setattr(g, play_review.FLAG, True)
+        rows = get_db().query("SELECT id, agency_id, role, name, email, phone, status FROM users "
+                              "WHERE email = %s AND role = %s", (email, role))
+        if not rows:
+            raise ApiError(503, "A conta de revisão ainda não foi preparada.")
+        user = rows[0]
+        with get_db().connection() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE users SET status = 'active' WHERE id = %s", (user["id"],))
+            user["status"] = "active"
+            if role == "caregiver":
+                ensure_review_shift(cur, user, service_line="cleaning" if email.startswith("lia@") else "care")
+        start_session(user)
+        return jsonify({"next": path})
+    # Never let a Play review session cross back to the existing Apple/production workspace.
+    if play_review.active():
+        raise ApiError(403, "Código de revisão inválido.")
     if len(expected) < 8 or not hmac.compare_digest(given.encode(), expected.encode()):
         raise ApiError(403, "Código de revisão inválido.")
     rows = get_db().query("SELECT id, agency_id, role, name, email, phone, status FROM users "
@@ -198,7 +219,7 @@ def review_sign_in():
     return jsonify({"next": "/app"})
 
 
-def ensure_review_shift(cur, user: dict) -> int | None:
+def ensure_review_shift(cur, user: dict, *, service_line: str | None = None) -> int | None:
     """Garante um plantão confirmado começando agora, para o revisor fazer check-in, tarefas e check-out."""
     now = datetime.now(timezone.utc)
     cur.execute("SELECT id FROM shifts WHERE caregiver_id = %s AND status IN ('confirmed', 'in_progress') "
@@ -213,9 +234,12 @@ def ensure_review_shift(cur, user: dict) -> int | None:
                 "WHERE caregiver_id = %s AND status IN ('open', 'offered', 'confirmed', 'completed') "
                 "AND tstzrange(starts_at, ends_at) && tstzrange(%s, %s)",
                 (user["id"], now - timedelta(minutes=5), now + timedelta(hours=6)))
+    patient_filter = " AND p.service_line = %s" if service_line else ""
+    params = (user["agency_id"], service_line) if service_line else (user["agency_id"],)
     cur.execute("SELECT p.id FROM patients p WHERE p.agency_id = %s AND p.status = 'active' "
-                "ORDER BY (SELECT count(*) FROM patient_contacts c WHERE c.patient_id = p.id AND c.user_id IS NOT NULL) DESC, "
-                "p.id LIMIT 1", (user["agency_id"],))
+                + patient_filter +
+                " ORDER BY (SELECT count(*) FROM patient_contacts c WHERE c.patient_id = p.id AND c.user_id IS NOT NULL) DESC, "
+                "p.id LIMIT 1", params)
     patient = cur.fetchone()
     if patient is None:
         return None
@@ -223,8 +247,9 @@ def ensure_review_shift(cur, user: dict) -> int | None:
     cur.execute("SAVEPOINT review_shift")
     try:
         cur.execute("INSERT INTO shifts (agency_id, patient_id, starts_at, ends_at, required_category, caregiver_id, status) "
-                    "VALUES (%s, %s, %s, %s, 'cuidador', %s, 'confirmed') RETURNING id",
-                    (user["agency_id"], patient["id"], starts, starts + timedelta(hours=6), user["id"]))
+                    "VALUES (%s, %s, %s, %s, %s, %s, 'confirmed') RETURNING id",
+                    (user["agency_id"], patient["id"], starts, starts + timedelta(hours=6),
+                     "diarista" if service_line == "cleaning" else "cuidador", user["id"]))
     except Exception:  # sobreposição com um plantão em andamento ou já feito: fica sem plantão novo
         cur.execute("ROLLBACK TO SAVEPOINT review_shift")
         current_app.logger.warning("revisão: não foi possível criar o plantão de demonstração")

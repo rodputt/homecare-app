@@ -37,7 +37,8 @@ URLS = {"sandbox": "https://api-sandbox.asaas.com/v3", "production": "https://ap
 
 
 def configured() -> bool:
-    return bool(os.getenv("ASAAS_API_KEY"))
+    from .play_review import active
+    return not active() and bool(os.getenv("ASAAS_API_KEY"))
 
 
 def base_url() -> str:
@@ -55,6 +56,9 @@ class AsaasError(RuntimeError):
 
 def create_pix_transfer(*, value_cents: int, pix_key: str, pix_key_type: str, description: str,
                         external_reference: str, session: Any = None) -> dict:
+    from .play_review import active
+    if active():
+        raise AsaasError("Pix externo desativado na revisão")
     body = {"value": round(value_cents / 100, 2), "operationType": "PIX", "pixAddressKey": pix_key,
             "pixAddressKeyType": pix_key_type, "description": description[:140],
             "externalReference": external_reference}
@@ -76,6 +80,9 @@ def create_pix_transfer(*, value_cents: int, pix_key: str, pix_key_type: str, de
 
 def _call(method: str, path: str, *, json: dict | None = None, params: dict | None = None) -> dict:
     """Chamada genérica à API. Erro 4xx vira AsaasError com a mensagem do Asaas; rede/5xx é incerto."""
+    from .play_review import active
+    if active():
+        raise AsaasError("Asaas externo desativado na revisão")
     try:
         r = requests.request(method, base_url() + path, json=json, params=params, timeout=(5, 30),
                              allow_redirects=False,

@@ -23,10 +23,16 @@ class MailUnavailable(RuntimeError):
 
 
 def available() -> bool:
+    from .play_review import active
+    if active():
+        return False
     return bool(os.getenv("SMTP_URL")) or "MAIL_OUTBOX" in current_app.config or not os.getenv("DYNO")
 
 
 def send(to: str, subject: str, text: str) -> None:
+    from .play_review import active
+    if active():
+        raise MailUnavailable("e-mail externo desativado na revisão")
     outbox = current_app.config.get("MAIL_OUTBOX")
     if outbox is not None:
         outbox.append({"to": to, "subject": subject, "text": text})

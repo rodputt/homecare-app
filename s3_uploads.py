@@ -651,7 +651,9 @@ def uploads_configured() -> bool:
     """True when S3Uploads(app) found a usable backend. Works in views, CLI commands and templates,
     so an app can fall back to another store (e.g. Postgres) until the AWS steps are done."""
     from flask import current_app
-    return current_app.extensions.get("s3_uploads") is not None
+    from homecare import play_review
+    key = "eca_play_review_storage" if play_review.active() else "s3_uploads"
+    return current_app.extensions.get(key) is not None
 
 
 def redirect_to_upload(key: str, *, expires: int | None = None, download_name: str | None = None) -> Any:
@@ -666,7 +668,9 @@ def redirect_to_upload(key: str, *, expires: int | None = None, download_name: s
 
 def get_storage() -> Storage:
     from flask import current_app
-    storage = current_app.extensions.get("s3_uploads")
+    from homecare import play_review
+    key = "eca_play_review_storage" if play_review.active() else "s3_uploads"
+    storage = current_app.extensions.get(key)
     if storage is None:
         if "s3_uploads" not in current_app.extensions:
             raise StorageNotConfigured("S3Uploads(app) was never called")

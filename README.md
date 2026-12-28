@@ -166,3 +166,27 @@ TEST_DATABASE_URL=postgresql://.../homecare_test python -m pytest -q   # tudo (a
 Siga o skill `heroku-deploy` do flask_skills: `app.json` e `Procfile` já trazem `release` (migrações),
 `web` e `worker`. Config vars: `SECRET_KEY`, `BASE_URL`, `ADMIN_EMAILS`, `GOOGLE_OAUTH_CLIENT_ID`,
 `GOOGLE_OAUTH_CLIENT_SECRET`.
+
+### Revisão do Google Play, isolada
+
+O código Apple `REVIEW_CODE` continua no fluxo existente. O Google Play usa
+cinco códigos distintos e aleatórios (no mínimo 24 caracteres alfanuméricos)
+para cuidadora, familiar, administração/coordenação, diarista e cliente.
+A sessão do Google é direcionada exclusivamente ao esquema PostgreSQL
+`eca_play_review` (sem fallback para `public`), preenchido somente com dados
+fictícios; o worker não processa essa fila. Pix, WhatsApp, e-mail, IA e
+geocodificação externos não são realizados durante a revisão. Fotos da
+revisão têm pasta e assinatura próprias; são descartáveis. Não ligue
+`DEMO_MODE` para publicar.
+
+1. No ambiente de deploy, mantendo `PLAY_REVIEW_ENABLED=0`, execute
+   `python scripts/prepare_play_review.py --apply`. O script cria apenas o
+   esquema isolado e roda o seed sem contatos reais nem credenciais externas.
+2. Cadastre os cinco códigos como segredos de ambiente e habilite
+   `PLAY_REVIEW_ENABLED=1` (somente após verificar o esquema).
+3. Teste os cinco fluxos em sessões novas e forneça os códigos exclusivamente
+   nas instruções privadas do Play Console. O pagamento real e as mensagens
+   externas estão desativados por segurança no espaço fictício.
+4. Em novos deploys, `migrate.py` aplica migrações ao esquema isolado se
+   habilitado. Para revogar acesso, desligue `PLAY_REVIEW_ENABLED` ou troque
+   códigos; cookies de revisão não voltam para o banco operacional.

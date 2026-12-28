@@ -64,9 +64,13 @@ def current() -> dict:
 
 
 def start_session(user: dict) -> None:
+    from . import play_review
+    reviewing = play_review.active()
     session.clear()
     session.permanent = True
     session["uid"] = user["id"]
+    if reviewing:
+        session[play_review.FLAG] = True
 
 
 def on_google_login(profile: dict) -> Any:

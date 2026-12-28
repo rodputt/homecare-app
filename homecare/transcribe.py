@@ -23,6 +23,9 @@ class TranscribeError(RuntimeError):
 
 
 def provider() -> str | None:
+    from .play_review import active
+    if active():
+        return None
     chosen = os.environ.get("TRANSCRIBE_PROVIDER", "").strip().lower()
     if chosen == "off":
         return None

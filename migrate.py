@@ -7,6 +7,7 @@ code running instead of shipping new code onto an old schema.
     python migrate.py --dry-run  # list what would be applied
 """
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -23,3 +24,11 @@ if __name__ == "__main__":
     dry = "--dry-run" in sys.argv
     versions = run_migrations(Path(__file__).with_name("migrations"), dry_run=dry)
     print(("pending: " if dry else "applied: ") + (", ".join(versions) or "none"))
+    if os.getenv("PLAY_REVIEW_ENABLED") == "1":
+        from heroku_app import Database, database_url
+        from homecare.play_review import SCHEMA, schema_url
+        review = Database(schema_url(database_url()), use_pool=False)
+        if review.query("SELECT current_schema() AS schema")[0]["schema"] != SCHEMA:
+            raise RuntimeError("Play review schema not provisioned; refusing fallback.")
+        review_versions = run_migrations(Path(__file__).with_name("migrations"), db=review, dry_run=dry)
+        print("Play review migrations: " + (", ".join(review_versions) or "none"))

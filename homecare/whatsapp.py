@@ -39,6 +39,9 @@ def cfg(name: str, default: str = "") -> str:
 
 
 def configured() -> bool:
+    from .play_review import active
+    if active():
+        return False
     return bool(cfg("WA_TOKEN") and cfg("WA_PHONE_ID"))
 
 
@@ -169,6 +172,9 @@ def wake_worker(cur: Any) -> None:
 # --------------------------------------------------------------------------- envio
 
 def _api(method: str, url: str, **kw: Any) -> dict:
+    from .play_review import active
+    if active():
+        raise RuntimeError("WhatsApp externo desativado na revisão")
     r = requests.request(method, url, timeout=(4, 20), allow_redirects=False, **kw)
     if not 200 <= r.status_code < 300:
         detail = ""
