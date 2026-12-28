@@ -43,6 +43,8 @@ def create_app(config: dict | None = None) -> Flask:
     app.config.setdefault("S3_ALLOWED_TYPES", "png,jpeg,webp")
     app.config.setdefault("S3_IMAGE_MAX_SIDE", 2000)
     S3Uploads(app)
+    from . import play_review
+    play_review.configure(app)
 
     from .accounts import bp as accounts_bp
     from .api import api
@@ -56,6 +58,14 @@ def create_app(config: dict | None = None) -> Flask:
     app.register_blueprint(accounts_bp)
     app.register_blueprint(webhook)
     app.register_blueprint(asaas_webhook)
+
+    @app.before_request
+    def _review_external_auth_guard():
+        # Review sessions may not switch to a production identity or invoke webhooks.
+        # They can sign out normally and use another store-review code.
+        if play_review.active() and (request.path.startswith(("/webhooks/", "/auth/", "/convite/"))
+                                      or request.endpoint in {"google_login.start", "google_login.callback"}):
+            raise ApiError(403, "Indisponível no ambiente de revisão.")
 
     # Domínio próprio: com CANONICAL_HOST (ex.: somoseca.com), www e o endereço herokuapp.com redirecionam
     # para ele. Webhooks (Meta, Asaas) e /healthz ficam de fora: um redirect quebraria o POST deles.

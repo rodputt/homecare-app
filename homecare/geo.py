@@ -33,6 +33,9 @@ def checkin_radius_m() -> int:
 
 
 def enabled() -> bool:
+    from .play_review import active
+    if active():
+        return False
     return os.environ.get("GEOCODER", "nominatim").strip().lower() not in ("", "off", "none", "0")
 
 

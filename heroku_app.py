@@ -270,6 +270,9 @@ def get_db() -> Database:
     try:
         from flask import current_app, has_app_context
         if has_app_context():
+            from homecare import play_review
+            if play_review.active():
+                return play_review.database()
             ext = current_app.extensions.get("heroku_app")
             if ext is not None:
                 return ext.db
